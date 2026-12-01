@@ -22,33 +22,18 @@ export function preloadCampaignImages(srcs) {
   });
 }
 
-// Cards use the small cover thumbnail when the backend has one for the current cover.
-export const getCampaignCover = (campaign) =>
-  campaign?.campaignBrief?.coverThumbnail || campaign?.campaignBrief?.images?.[0];
-
-function Banner({ src, alt, onFail }) {
+function Banner({ src, alt }) {
   const imgRef = useRef(null);
   const [wasCached] = useState(() => loadedSrcs.has(src));
   const [loaded, setLoaded] = useState(wasCached);
   const [failed, setFailed] = useState(false);
 
-  const handleError = () => {
-    if (onFail) {
-      onFail();
-      return;
-    }
-    setFailed(true);
-    setLoaded(true);
-  };
-
   useEffect(() => {
     const img = imgRef.current;
     if (!img?.complete) return;
-    if (img.naturalWidth > 0) {
-      loadedSrcs.add(src);
-      setLoaded(true);
-    } else handleError();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (img.naturalWidth > 0) loadedSrcs.add(src);
+    else setFailed(true);
+    setLoaded(true);
   }, [src]);
 
   return (
@@ -73,7 +58,10 @@ function Banner({ src, alt, onFail }) {
             loadedSrcs.add(src);
             setLoaded(true);
           }}
-          onError={handleError}
+          onError={() => {
+            setFailed(true);
+            setLoaded(true);
+          }}
           sx={{
             display: 'block',
             width: 1,
@@ -92,27 +80,10 @@ function Banner({ src, alt, onFail }) {
 Banner.propTypes = {
   src: PropTypes.string,
   alt: PropTypes.string,
-  onFail: PropTypes.func,
 };
 
-// Falls back to the original cover if the thumbnail can't load.
-export default function CampaignBanner({ src, fallbackSrc, alt }) {
-  const [failedSrc, setFailedSrc] = useState(null);
-  const shown = failedSrc === src && fallbackSrc ? fallbackSrc : src;
-  const canFallBack = fallbackSrc && shown !== fallbackSrc;
-
-  return (
-    <Banner
-      key={shown}
-      src={shown}
-      alt={alt}
-      onFail={canFallBack ? () => setFailedSrc(src) : undefined}
-    />
-  );
+export default function CampaignBanner({ src, alt }) {
+  return <Banner key={src} src={src} alt={alt} />;
 }
 
-CampaignBanner.propTypes = {
-  src: PropTypes.string,
-  fallbackSrc: PropTypes.string,
-  alt: PropTypes.string,
-};
+CampaignBanner.propTypes = Banner.propTypes;

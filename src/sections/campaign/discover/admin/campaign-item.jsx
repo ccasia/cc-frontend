@@ -38,7 +38,7 @@ import BrandLogoAvatar from 'src/components/brand-logo-avatar';
 
 import { dialogEnterSx } from 'src/sections/campaign/create/components/motion';
 
-import CampaignBanner, { getCampaignCover } from './components/campaign-banner';
+import CampaignBanner from './components/campaign-banner';
 
 const CreateCampaignFormV2 = lazy(() => import('src/sections/campaign/create/form-v2'));
 const InitialActivateCampaignDialog = lazy(() => import('./initial-activate-campaign-dialog'));
@@ -207,11 +207,7 @@ function CampaignItem({
   const renderImages = (
     <Box sx={{ position: 'relative', height: 180, overflow: 'hidden' }}>
       {campaign?.campaignBrief?.images?.[0] ? (
-        <CampaignBanner
-          alt={campaign?.name}
-          src={getCampaignCover(campaign)}
-          fallbackSrc={campaign?.campaignBrief?.images?.[0]}
-        />
+        <CampaignBanner alt={campaign?.name} src={campaign?.campaignBrief?.images?.[0]} />
       ) : (
         <Box sx={{ ...NO_IMAGE_SX, '--stripe-color': theme.palette.grey[100] }} />
       )}

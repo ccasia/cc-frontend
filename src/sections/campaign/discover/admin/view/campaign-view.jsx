@@ -69,11 +69,11 @@ import { dialogEnterSx } from 'src/sections/campaign/create/components/motion';
 import CampaignItem from '../campaign-item';
 import CampaignTabButton from '../components/campaign-tab-button';
 import CampaignEmptyState from '../components/campaign-empty-state';
+import { preloadCampaignImages } from '../components/campaign-banner';
 import CampaignTabIndicator from '../components/campaign-tab-indicator';
 import CampaignItemSkeleton from '../components/campaign-item-skeleton';
 import { readCountCache, writeCountCache } from '../components/count-cache';
 import { clearPublished, usePublishedCampaign } from '../store/use-published-campaign';
-import { getCampaignCover, preloadCampaignImages } from '../components/campaign-banner';
 import CampaignCardMotion, { useCardShuffle } from '../components/campaign-card-motion';
 
 // The form and its PDF libraries load when the browser is idle or on hover, not with the list.
@@ -560,7 +560,7 @@ const CampaignView = () => {
     preloadCampaignImages(
       dataFiltered
         .slice(firstRowIndex * columns, (lastRowIndex + 2) * columns)
-        .map(getCampaignCover)
+        .map((c) => c?.campaignBrief?.images?.[0])
     );
   }, [dataFiltered, firstRowIndex, lastRowIndex, columns]);
   const isReachingEnd = data && data[data.length - 1]?.metaData?.lastCursor === null;
