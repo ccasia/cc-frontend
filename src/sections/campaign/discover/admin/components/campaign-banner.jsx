@@ -42,7 +42,7 @@ function Banner({ src, alt }) {
         <Skeleton
           variant="rectangular"
           animation="wave"
-          sx={{ position: 'absolute', inset: 0, width: 1, height: 1 }}
+          sx={{ position: 'absolute', inset: 0, width: 1, height: 1, bgcolor: '#EBEBEB' }}
         />
       )}
       {failed ? (
