@@ -22,18 +22,33 @@ export function preloadCampaignImages(srcs) {
   });
 }
 
-function Banner({ src, alt }) {
+// Cards use the small cover thumbnail when the backend has one for the current cover.
+export const getCampaignCover = (campaign) =>
+  campaign?.campaignBrief?.coverThumbnail || campaign?.campaignBrief?.images?.[0];
+
+function Banner({ src, alt, onFail }) {
   const imgRef = useRef(null);
   const [wasCached] = useState(() => loadedSrcs.has(src));
   const [loaded, setLoaded] = useState(wasCached);
   const [failed, setFailed] = useState(false);
 
+  const handleError = () => {
+    if (onFail) {
+      onFail();
+      return;
+    }
+    setFailed(true);
+    setLoaded(true);
+  };
+
   useEffect(() => {
     const img = imgRef.current;
     if (!img?.complete) return;
-    if (img.naturalWidth > 0) loadedSrcs.add(src);
-    else setFailed(true);
-    setLoaded(true);
+    if (img.naturalWidth > 0) {
+      loadedSrcs.add(src);
+      setLoaded(true);
+    } else handleError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src]);
 
   return (
@@ -42,7 +57,7 @@ function Banner({ src, alt }) {
         <Skeleton
           variant="rectangular"
           animation="wave"
-          sx={{ position: 'absolute', inset: 0, width: 1, height: 1 }}
+          sx={{ position: 'absolute', inset: 0, width: 1, height: 1, bgcolor: '#EBEBEB' }}
         />
       )}
       {failed ? (
@@ -58,10 +73,7 @@ function Banner({ src, alt }) {
             loadedSrcs.add(src);
             setLoaded(true);
           }}
-          onError={() => {
-            setFailed(true);
-            setLoaded(true);
-          }}
+          onError={handleError}
           sx={{
             display: 'block',
             width: 1,
@@ -80,10 +92,27 @@ function Banner({ src, alt }) {
 Banner.propTypes = {
   src: PropTypes.string,
   alt: PropTypes.string,
+  onFail: PropTypes.func,
 };
 
-export default function CampaignBanner({ src, alt }) {
-  return <Banner key={src} src={src} alt={alt} />;
+// Falls back to the original cover if the thumbnail can't load.
+export default function CampaignBanner({ src, fallbackSrc, alt }) {
+  const [failedSrc, setFailedSrc] = useState(null);
+  const shown = failedSrc === src && fallbackSrc ? fallbackSrc : src;
+  const canFallBack = fallbackSrc && shown !== fallbackSrc;
+
+  return (
+    <Banner
+      key={shown}
+      src={shown}
+      alt={alt}
+      onFail={canFallBack ? () => setFailedSrc(src) : undefined}
+    />
+  );
 }
 
-CampaignBanner.propTypes = Banner.propTypes;
+CampaignBanner.propTypes = {
+  src: PropTypes.string,
+  fallbackSrc: PropTypes.string,
+  alt: PropTypes.string,
+};

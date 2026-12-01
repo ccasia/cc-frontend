@@ -69,20 +69,28 @@ import { dialogEnterSx } from 'src/sections/campaign/create/components/motion';
 import CampaignItem from '../campaign-item';
 import CampaignTabButton from '../components/campaign-tab-button';
 import CampaignEmptyState from '../components/campaign-empty-state';
-import { preloadCampaignImages } from '../components/campaign-banner';
 import CampaignTabIndicator from '../components/campaign-tab-indicator';
 import CampaignItemSkeleton from '../components/campaign-item-skeleton';
 import { readCountCache, writeCountCache } from '../components/count-cache';
 import { clearPublished, usePublishedCampaign } from '../store/use-published-campaign';
+import { getCampaignCover, preloadCampaignImages } from '../components/campaign-banner';
 import CampaignCardMotion, { useCardShuffle } from '../components/campaign-card-motion';
 
 // The form and its PDF libraries load when the browser is idle or on hover, not with the list.
 const loadCreateForm = () => import('src/sections/campaign/create/form-v2');
 const CreateCampaignFormV2 = lazy(loadCreateForm);
+// On a slow link or with Data Saver on, the list and covers get the bandwidth instead.
+const isSlowConnection = () => {
+  const { connection } = navigator;
+  return !!connection?.saveData || ['slow-2g', '2g', '3g'].includes(connection?.effectiveType);
+};
 
-const PAGE_SIZE = 12;
+// Three rows on desktop: the first screen loads fast on a slow network, the rest load on scroll.
+const PAGE_SIZE = 9;
+// A card plus the gap below it
+const ROW_HEIGHT = 370 + 16;
 // How far the list may page to find the campaign the user is coming back to.
-const RETURN_SEEK_PAGES = 30;
+const RETURN_SEEK_PAGES = 40;
 const EASE_OUT = [0.23, 1, 0.32, 1];
 const REVEAL_LIMIT = 9;
 // A fast response swaps the cards straight in; only a slow one shows the skeleton
@@ -435,8 +443,9 @@ const CampaignView = () => {
   const rowVirtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => mainRef?.current,
-    estimateSize: () => 370 + 16,
-    overscan: 3,
+    estimateSize: () => ROW_HEIGHT,
+    // Offscreen rows load their covers too, so keep few of them on a slow network
+    overscan: 1,
     initialOffset: savedView && !seekingReturn ? savedView.offset : 0,
     initialMeasurementsCache: savedView?.rows ?? [],
   });
@@ -550,8 +559,8 @@ const CampaignView = () => {
   useEffect(() => {
     preloadCampaignImages(
       dataFiltered
-        .slice(firstRowIndex * columns, (lastRowIndex + 3) * columns)
-        .map((c) => c?.campaignBrief?.images?.[0])
+        .slice(firstRowIndex * columns, (lastRowIndex + 2) * columns)
+        .map(getCampaignCover)
     );
   }, [dataFiltered, firstRowIndex, lastRowIndex, columns]);
   const isReachingEnd = data && data[data.length - 1]?.metaData?.lastCursor === null;
@@ -580,16 +589,20 @@ const CampaignView = () => {
     setSize,
   ]);
 
+  // The next page loads when the admin scrolls within half a row of the last loaded card,
+  // so a first page that fills the screen doesn't pull in more pages by itself.
+  const { scrollOffset } = rowVirtualizer;
   useEffect(() => {
-    const [lastItem] = [...virtualRows].reverse();
+    // A failed page waits for Try again, so a down server isn't hit in a loop
+    if (!rowCount || error || isWaiting || isValidating || isReachingEnd) return;
+    if (!listRef.current || !mainRef.current) return;
 
-    if (!lastItem || isWaiting) return;
-
-    // Trigger load when scrolled to last 3 rows (not items)
-    if (lastItem.index >= rowCount - 3 && !isValidating && !isReachingEnd) {
+    const listBottom = listRef.current.getBoundingClientRect().bottom;
+    const viewBottom = mainRef.current.getBoundingClientRect().bottom;
+    if (listBottom - viewBottom < ROW_HEIGHT / 2) {
       setSize(size + 1);
     }
-  }, [virtualRows, rowCount, isReachingEnd, setSize, size, isValidating, isWaiting]);
+  }, [scrollOffset, rowCount, error, isReachingEnd, setSize, size, isValidating, isWaiting, mainRef]);
 
   // Make mutate function available globally for campaign activation
   useEffect(() => {
@@ -651,10 +664,11 @@ const CampaignView = () => {
     };
   }, [mutate, mutateStatusCounts]);
 
-  // Once the list has loaded, warm the New Campaign form in idle time.
+  // Once the list has loaded, warm the New Campaign form in idle time. On a slow connection
+  // it waits for a hover or focus on the New Campaign button instead.
   const hasListData = !!data;
   useEffect(() => {
-    if (!hasListData) return undefined;
+    if (!hasListData || isSlowConnection()) return undefined;
     const idle = window.requestIdleCallback ?? ((cb) => setTimeout(cb, 1500));
     const cancel = window.cancelIdleCallback ?? clearTimeout;
     const handle = idle(() => loadCreateForm(), { timeout: 4000 });
