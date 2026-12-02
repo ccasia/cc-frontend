@@ -168,6 +168,12 @@ export function useNavData() {
             path: paths.dashboard.discoveryTool.root,
             icon: <Iconify icon="material-symbols:feature-search-outline" width={25} />,
           },
+          {
+            roles: ['superadmin', 'CSM', 'god', 'sales_and_marketing', 'CSL'],
+            title: 'Sourcing Tool',
+            path: paths.dashboard.sourcingTool.root,
+            icon: <Iconify icon="material-symbols:person-search-outline" width={25} />,
+          },
           // {
           //   title: 'My Tasks',
           //   path: paths.dashboard.kanban,
