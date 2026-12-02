@@ -89,6 +89,8 @@ const isSlowConnection = () => {
 const PAGE_SIZE = 9;
 // A card plus the gap below it
 const ROW_HEIGHT = 370 + 16;
+// Most cards a refresh or Back restores in its single first request
+const RESTORE_LIMIT = 72;
 // How far the list may page to find the campaign the user is coming back to.
 const RETURN_SEEK_PAGES = 40;
 const EASE_OUT = [0.23, 1, 0.32, 1];
@@ -335,6 +337,44 @@ const CampaignView = () => {
     mutateDrafts();
   };
 
+  // eslint-disable-next-line no-nested-ternary
+  const columns = lgUp ? 3 : mdUp ? 2 : 1;
+  // No user id here: on a refresh the list draws before the user loads. Row sizes change
+  // with the width, so a saved view only fits the same width.
+  const viewKey = [
+    showAllCampaigns ? 'all' : filter,
+    debouncedQuery,
+    selectedAdmin?.id ?? '',
+    columns,
+    window.innerWidth,
+  ].join('|');
+  const [savedView] = useState(() => {
+    if (isPageLoad) return null;
+    const view = readLeftView();
+    return view?.key === viewKey ? view : null;
+  });
+
+  // A refresh or Back brings the cards back in one request instead of a page at a time,
+  // which on a slow network kept the skeleton up for many seconds. Only the list the
+  // admin left asks for it; any other tab or search uses the normal page size.
+  const listIdentity = [
+    showAllCampaigns ? 'all' : filter,
+    debouncedQuery,
+    selectedAdmin?.id ?? '',
+  ].join('|');
+  const [restore, setRestore] = useState(() =>
+    savedView?.count > PAGE_SIZE
+      ? {
+          identity: listIdentity,
+          limit: Math.min(Math.ceil(savedView.count / PAGE_SIZE) * PAGE_SIZE, RESTORE_LIMIT),
+        }
+      : null
+  );
+  const firstPageLimit = restore?.identity === listIdentity ? restore.limit : PAGE_SIZE;
+  useEffect(() => {
+    if (restore && restore.identity !== listIdentity) setRestore(null);
+  }, [restore, listIdentity]);
+
   const getKey = (pageIndex, previousPageData) => {
     // When showAllCampaigns is true, we're viewing other admins' campaigns
     const excludeParam = showAllCampaigns ? '&excludeOwn=true' : '';
@@ -348,7 +388,7 @@ const CampaignView = () => {
         // For pending tab, we need to search for all pending statuses
         status = 'SCHEDULED,PENDING_CSM_REVIEW,PENDING_ADMIN_ACTIVATION';
       }
-      return `/api/campaign/getAllCampaignsByAdminId/${user?.id}?search=${encodeURIComponent(debouncedQuery)}&status=${status}&limit=${PAGE_SIZE}${excludeParam}${filterAdminParam}`;
+      return `/api/campaign/getAllCampaignsByAdminId/${user?.id}?search=${encodeURIComponent(debouncedQuery)}&status=${status}&limit=${firstPageLimit}${excludeParam}${filterAdminParam}`;
     }
 
     // If there's no more data (previousPageData is empty or no nextCursor), stop fetching
@@ -380,31 +420,15 @@ const CampaignView = () => {
     [data]
   );
 
-  // eslint-disable-next-line no-nested-ternary
-  const columns = lgUp ? 3 : mdUp ? 2 : 1;
   // eslint-disable-next-line no-unsafe-optional-chaining
   const rowCount = Math.ceil(dataFiltered?.length / columns);
   const listKey = getKey(0, null);
-  // No user id here: on a refresh the list draws before the user loads. Row sizes change
-  // with the width, so a saved view only fits the same width.
-  const viewKey = [
-    showAllCampaigns ? 'all' : filter,
-    debouncedQuery,
-    selectedAdmin?.id ?? '',
-    columns,
-    window.innerWidth,
-  ].join('|');
 
   const [returnLoaded] = useState(
     () => !!returnToId && dataFiltered.some((campaign) => String(campaign?.id) === returnToId)
   );
-  const [savedView] = useState(() => {
-    if (isPageLoad) return null;
-    const view = readLeftView();
-    return view?.key === viewKey ? view : null;
-  });
-  // After a refresh, only the first page is loaded again, so keep paging until the list
-  // holds the campaign the user is coming back to and as many cards as when they left.
+  // The first page already holds the saved count (up to RESTORE_LIMIT). Past that, or while
+  // the campaign the user is coming back to isn't loaded yet, keep paging until it is.
   const [seekingReturn, setSeekingReturn] = useState(
     (!!returnToId && !returnLoaded) || (!!savedView && dataFiltered.length < savedView.count)
   );
