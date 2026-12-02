@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import axiosInstance from 'src/utils/axios';
+import { canonicalizePostUrl } from 'src/utils/extractPostingLinks';
 
 import { useAuthContext } from 'src/auth/hooks';
 import useSocketContext from 'src/socket/hooks/useSocketContext';
@@ -16,7 +17,9 @@ const reloadPostData = (queryClient, campaignId) =>
     )
   );
 
-export const postInsightsKey = (submissionId, postUrl) => `${submissionId}::${postUrl}`;
+// Analytics rows drop the trailing slash the creator's link keeps, so match on the canonical URL.
+export const postInsightsKey = (submissionId, postUrl) =>
+  `${submissionId}::${canonicalizePostUrl(postUrl)}`;
 
 /**
  * Reloads when someone else adds or removes screenshots on this campaign. Admins get the event
