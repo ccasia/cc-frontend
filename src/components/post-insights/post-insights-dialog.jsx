@@ -245,7 +245,8 @@ export default function PostInsightsDialog({
 
   const handleSave = () =>
     save.mutate(
-      { submissionId, postUrl, files },
+      // Add to the saved record, which may store the link in another form.
+      { submissionId, postUrl: insights?.postUrl ?? postUrl, files },
       {
         onSuccess: (data) => {
           setFiles([]);
