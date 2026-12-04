@@ -34,6 +34,10 @@ import { useAuthContext } from 'src/auth/hooks';
 import Iconify from 'src/components/iconify';
 import Scrollbar from 'src/components/scrollbar';
 
+// axiosInstance rejects with the response body (or a string), not the axios error
+const getErrorMessage = (error, fallback) =>
+  error?.message || (typeof error === 'string' && error) || fallback;
+
 const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPicActivated }) => {
   const router = useRouter();
   const { user, initialize } = useAuthContext();
@@ -115,8 +119,7 @@ const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPi
       handleCloseInviteDialog();
       fetchChildAccounts();
     } catch (error) {
-      const errorMessage = error.response?.data?.message || 'This email already exists.';
-      enqueueSnackbar(errorMessage, { variant: 'error' });
+      enqueueSnackbar(getErrorMessage(error, 'Failed to send invitation'), { variant: 'error' });
     } finally {
       setSubmitting(false);
     }
@@ -140,8 +143,7 @@ const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPi
       fetchChildAccounts();
     } catch (error) {
       console.error('Error resending invitation:', error);
-      const errorMessage = error.response?.data?.message || 'Error resending invitation';
-      enqueueSnackbar(errorMessage, { variant: 'error' });
+      enqueueSnackbar(getErrorMessage(error, 'Error resending invitation'), { variant: 'error' });
     }
   };
 
@@ -163,8 +165,7 @@ const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPi
       fetchChildAccounts();
     } catch (error) {
       console.error('Error deleting child account:', error);
-      const errorMessage = error.response?.data?.message || 'Error deleting child account';
-      enqueueSnackbar(errorMessage, { variant: 'error' });
+      enqueueSnackbar(getErrorMessage(error, 'Error deleting child account'), { variant: 'error' });
     }
   };
 
