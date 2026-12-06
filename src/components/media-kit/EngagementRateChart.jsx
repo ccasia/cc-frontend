@@ -103,6 +103,22 @@ const EngagementRateChart = ({
     setHoveredColumn(null);
   };
 
+  if (!chartData.length) {
+    return (
+      <Box
+        sx={{
+          height: chartHeight,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          ...containerStyle,
+        }}
+      >
+        <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>No data yet</Typography>
+      </Box>
+    );
+  }
+
   return (
     <Box
       sx={{ position: 'relative', ...containerStyle }}

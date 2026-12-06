@@ -84,6 +84,53 @@ export const getReimbursementSummaryStatus = (reimbursement) => {
   return { label: 'Pending review', color: PENDING_COLOR };
 };
 
+export const RECEIPT_TRACKER_STATUS = {
+  REVIEW: { label: 'Needs review', color: PENDING_COLOR, owner: 'admin', order: 0 },
+  NONE: { label: 'Not uploaded', color: COLORS.idle, owner: 'creator', order: 1 },
+  DRAFT: { label: 'Not submitted', color: COLORS.textMuted, owner: 'creator', order: 2 },
+  CHANGES: { label: 'Changes needed', color: COLORS.danger, owner: 'creator', order: 3 },
+  APPROVED: { label: 'All approved', color: COLORS.success, owner: null, order: 4 },
+  INVOICED: { label: 'Invoiced', color: COLORS.brand, owner: null, order: 5 },
+};
+
+export const RECEIPT_TRACKER_ORDER = ['REVIEW', 'NONE', 'DRAFT', 'CHANGES', 'APPROVED', 'INVOICED'];
+
+export const getReceiptTrackerStatus = (round) => {
+  const receipts = round?.receipts || [];
+
+  if (round?.billed && receipts.length) return 'INVOICED';
+  if (!receipts.length) return 'NONE';
+  if (!round.submittedAt) return 'DRAFT';
+  if (receipts.some((receipt) => receipt.status === 'PENDING_REVIEW')) return 'REVIEW';
+  if (receipts.some((receipt) => receipt.status === 'REJECTED')) return 'CHANGES';
+  return 'APPROVED';
+};
+
+export const getReceiptWaitingSince = (round, status = getReceiptTrackerStatus(round)) => {
+  const receipts = round?.receipts || [];
+  const times = (list, key) =>
+    list
+      .map((receipt) => receipt[key])
+      .filter(Boolean)
+      .map((d) => new Date(d).getTime());
+
+  if (status === 'REVIEW') {
+    const pending = times(
+      receipts.filter((r) => r.status === 'PENDING_REVIEW'),
+      'submittedAt'
+    );
+    return pending.length ? new Date(Math.min(...pending)) : null;
+  }
+  if (status === 'CHANGES') {
+    const rejected = times(
+      receipts.filter((r) => r.status === 'REJECTED'),
+      'reviewedAt'
+    );
+    return rejected.length ? new Date(Math.max(...rejected)) : null;
+  }
+  return null;
+};
+
 export const RECEIPT_STATUS = {
   DRAFT: { label: 'Draft', color: COLORS.textMuted },
   PENDING_REVIEW: { label: 'Pending Review', color: PENDING_COLOR },

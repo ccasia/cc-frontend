@@ -43,6 +43,22 @@ const MonthlyInteractionsChart = ({
   const barWidth = getBarWidth();
   const borderRadius = getBorderRadius();
 
+  if (!chartData.length) {
+    return (
+      <Box
+        sx={{
+          height: maxBarHeight + 50,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          ...containerStyle,
+        }}
+      >
+        <Typography sx={{ fontSize: 14, color: 'text.secondary' }}>No data yet</Typography>
+      </Box>
+    );
+  }
+
   return (
     <Box
       sx={{

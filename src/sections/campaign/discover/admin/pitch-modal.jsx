@@ -50,13 +50,20 @@ const PitchModal = ({
   readOnly = false,
   /** When true, show external approver note (client portal only; not for admin routes). */
   showClientApprovalNote = false,
+  /**
+   * Public approval link (no login): decisions go to this callback instead of the logged-in
+   * API: (action: 'approve' | 'reject' | 'maybe', comment: string | null) => Promise.
+   * The visitor is treated as a client, and logged-in-only data fetches are skipped.
+   */
+  onExternalDecision = null,
 }) => {
   const { enqueueSnackbar } = useSnackbar();
   const [confirmDialog, setConfirmDialog] = useState({ open: false, type: null });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentPitch, setCurrentPitch] = useState(pitch);
   const { user } = useAuthContext();
-  const isClientRole = user?.role === 'client' || user?.role === 'client_demo';
+  const isExternal = Boolean(onExternalDecision);
+  const isClientRole = isExternal || user?.role === 'client' || user?.role === 'client_demo';
   const isDemoCampaign = Boolean(campaign?.isDemo);
   const hasClient = campaignHasClient(campaign);
 
@@ -86,7 +93,7 @@ const PitchModal = ({
     };
   })();
   const [totalUGCVideos] = useState(null);
-  const { mutate } = useGetCampaignById(isDemoCampaign ? null : campaign?.id);
+  const { mutate } = useGetCampaignById(isDemoCampaign || isExternal ? null : campaign?.id);
   const navigate = useNavigate();
 
   const [maybeOpen, setMaybeOpen] = useState(false);
@@ -126,7 +133,8 @@ const PitchModal = ({
   useEffect(() => {
     let cancelled = false;
     const userId = currentPitch?.user?.id;
-    if (open && userId && !isDemoCampaign) {
+    // Public link: the profile endpoint needs a login; the pitch already carries what's shown.
+    if (open && userId && !isDemoCampaign && !isExternal) {
       setCreatorProfileFull(null);
       axiosInstance
         .get(endpoints.creators.getCreatorFullInfo(userId))
@@ -143,7 +151,29 @@ const PitchModal = ({
     return () => {
       cancelled = true;
     };
-  }, [open, currentPitch?.user?.id, isDemoCampaign]);
+  }, [open, currentPitch?.user?.id, isDemoCampaign, isExternal]);
+
+  // Public link: send the decision to the page's handler; the reason (if any) becomes the comment.
+  const runExternalDecision = async (action, comment) => {
+    try {
+      setIsSubmitting(true);
+      await onExternalDecision(action, comment || null);
+      setConfirmDialog({ open: false, type: null });
+      setMaybeOpen(false);
+      setMaybeReason('');
+      setMaybeNote('');
+      onClose();
+    } catch {
+      // The page shows the error; keep the modal open so they can retry.
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const selectedReasonText = () => {
+    if (maybeReason === 'others') return maybeNote.trim();
+    return MAYBE_REASONS.find((r) => r.value === maybeReason)?.label || '';
+  };
 
   // Derive creator profile data from multiple possible sources
   const creatorProfile = creatorProfileFull?.creator || currentPitch?.user?.creator || {};
@@ -247,6 +277,11 @@ const PitchModal = ({
     // Hybrid pitch UX: 'approve' is final; 'send_to_client' forwards to client review
     const sendingToClient = confirmDialog.type === 'send_to_client';
 
+    if (isExternal) {
+      await runExternalDecision('approve', null);
+      return;
+    }
+
     if (isDemoCampaign) {
       const updatedPitch = { ...pitch, status: 'APPROVED', displayStatus: 'APPROVED' };
       setCurrentPitch(updatedPitch);
@@ -323,6 +358,11 @@ const PitchModal = ({
   };
 
   const handleDecline = async () => {
+    if (isExternal) {
+      await runExternalDecision('reject', selectedReasonText());
+      return;
+    }
+
     if (isDemoCampaign) {
       const reasonLabel =
         maybeReason === 'others'
@@ -418,6 +458,11 @@ const PitchModal = ({
   };
 
   const handleMaybeSubmit = async () => {
+    if (isExternal) {
+      await runExternalDecision('maybe', selectedReasonText());
+      return;
+    }
+
     if (isDemoCampaign) {
       const reasonLabel =
         maybeReason === 'others'
@@ -1940,6 +1985,7 @@ PitchModal.propTypes = {
   onUpdate: PropTypes.func,
   readOnly: PropTypes.bool,
   showClientApprovalNote: PropTypes.bool,
+  onExternalDecision: PropTypes.func,
 };
 
 export default PitchModal;

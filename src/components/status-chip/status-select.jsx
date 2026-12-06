@@ -23,6 +23,7 @@ export default function StatusSelect({
   onChange,
   disabled,
   placeholder = 'Not set',
+  footer,
 }) {
   const [anchorEl, setAnchorEl] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -129,6 +130,8 @@ export default function StatusSelect({
             </StatusChip>
           );
         })}
+        {/* Optional extra actions under the options; gets a function that closes the dropdown */}
+        {footer?.(() => setAnchorEl(null))}
       </Popover>
     </>
   );
@@ -146,4 +149,5 @@ StatusSelect.propTypes = {
   onChange: PropTypes.func.isRequired,
   disabled: PropTypes.bool,
   placeholder: PropTypes.string,
+  footer: PropTypes.func,
 };

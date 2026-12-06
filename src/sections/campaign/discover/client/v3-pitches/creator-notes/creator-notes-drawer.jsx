@@ -63,7 +63,8 @@ function NoteItem({ note, isMine, onPin }) {
     <MotionStack
       initial={{ opacity: 0, y: 100 }}
       animate={{ opacity: 1, y: 0 }}
-      direction="row"
+      // Your own notes sit on the right, mirrored
+      direction={isMine ? 'row-reverse' : 'row'}
       spacing={1.25}
       sx={{
         '& .note-pin': { opacity: 0 },
@@ -72,8 +73,8 @@ function NoteItem({ note, isMine, onPin }) {
       }}
     >
       <NoteAvatar user={note.author} />
-      <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Stack direction="row" alignItems="baseline" spacing={1}>
+      <Box sx={{ flex: 1, minWidth: 0, textAlign: isMine ? 'right' : 'left' }}>
+        <Stack direction={isMine ? 'row-reverse' : 'row'} alignItems="baseline" spacing={1}>
           <Typography sx={{ fontSize: 13, fontWeight: 600, color: NOTE_COLORS.text }}>
             {note.author?.name}
             {isMine && ' (you)'}
@@ -82,19 +83,22 @@ function NoteItem({ note, isMine, onPin }) {
             {formatNoteTime(note.createdAt)}
           </Typography>
           <Box sx={{ flex: 1 }} />
-          <ButtonBase
-            className="note-pin"
-            disableRipple
-            onClick={() => onPin(note)}
-            sx={{
-              fontSize: 12,
-              color: NOTE_COLORS.secondary,
-              transition: 'opacity 150ms ease',
-              '&:hover': { color: NOTE_COLORS.accent },
-            }}
-          >
-            Pin
-          </ButtonBase>
+          {/* No pinning on the public approval link */}
+          {onPin && (
+            <ButtonBase
+              className="note-pin"
+              disableRipple
+              onClick={() => onPin(note)}
+              sx={{
+                fontSize: 12,
+                color: NOTE_COLORS.secondary,
+                transition: 'opacity 150ms ease',
+                '&:hover': { color: NOTE_COLORS.accent },
+              }}
+            >
+              Pin
+            </ButtonBase>
+          )}
         </Stack>
         <Typography
           sx={{
@@ -116,10 +120,17 @@ function NoteItem({ note, isMine, onPin }) {
 NoteItem.propTypes = {
   note: PropTypes.object.isRequired,
   isMine: PropTypes.bool,
-  onPin: PropTypes.func.isRequired,
+  onPin: PropTypes.func,
 };
 
-export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, onClose }) {
+export default function CreatorNotesDrawer({
+  campaignId,
+  creator: creatorProp,
+  onClose,
+  // Public approval link (no login): { thread, isLoading, error, refetch, post(text), posting,
+  // isMine(note) }. Same drawer, as a plain comment thread: no pinning, following or @mentions.
+  external = null,
+}) {
   const { user } = useAuthContext();
   const { enqueueSnackbar } = useSnackbar();
   // Keep showing the last creator while the drawer slides out.
@@ -127,16 +138,20 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
   if (creatorProp) lastCreatorRef.current = creatorProp;
   const creator = lastCreatorRef.current;
   const creatorId = creator?.id;
-  const { thread, isLoading, error, refetch } = useCreatorNoteThread(campaignId, creatorId);
-  const postNote = usePostCreatorNote(campaignId, creatorId);
-  const setPinned = useSetCreatorNotePinned(campaignId, creatorId);
-  const setFollowing = useSetCreatorNotesFollowing(campaignId, creatorId);
+  // The logged-in hooks stay idle when the link supplies the thread.
+  const ownCampaignId = external ? null : campaignId;
+  const ownThread = useCreatorNoteThread(ownCampaignId, creatorId);
+  const postNote = usePostCreatorNote(ownCampaignId, creatorId);
+  const setPinned = useSetCreatorNotePinned(ownCampaignId, creatorId);
+  const setFollowing = useSetCreatorNotesFollowing(ownCampaignId, creatorId);
+  const { thread, isLoading, error, refetch } = external ?? ownThread;
   const scrollRef = useRef(null);
 
   const notes = thread?.notes ?? [];
   const pinned = thread?.pinned ?? null;
-  const participants = thread?.participants ?? [];
+  const participants = external ? [] : (thread?.participants ?? []);
   const following = thread?.following ?? true;
+  const isMine = (note) => (external ? external.isMine(note) : note.author?.id === user?.id);
 
   // Whatever was there when this creator's thread first loaded does not animate.
   const loadedRef = useRef({ creatorId: null, noteIds: new Set(), pinnedId: null });
@@ -163,7 +178,8 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
 
   const handlePost = async (body) => {
     try {
-      await postNote.mutateAsync(body);
+      if (external) await external.post(body.text);
+      else await postNote.mutateAsync(body);
       return true;
     } catch {
       fail('Could not post the note. Try again.');
@@ -212,9 +228,19 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
             color: NOTE_COLORS.secondary,
           }}
         >
-          No notes on {creator?.name} yet.
-          <br />
-          Anything you write is visible to admins on this campaign only.
+          {external ? (
+            <>
+              No comments on {creator?.name} yet.
+              <br />
+              Anything you write here is shared with the Cult Creative team.
+            </>
+          ) : (
+            <>
+              No notes on {creator?.name} yet.
+              <br />
+              Anything you write is visible to admins on this campaign only.
+            </>
+          )}
         </Typography>
       );
     }
@@ -235,13 +261,15 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography sx={labelSx}>Sidenote · Pinned</Typography>
-              <ButtonBase
-                disableRipple
-                onClick={() => handlePin(pinned, false)}
-                sx={{ fontSize: 12, color: NOTE_COLORS.accent }}
-              >
-                Unpin
-              </ButtonBase>
+              {!external && (
+                <ButtonBase
+                  disableRipple
+                  onClick={() => handlePin(pinned, false)}
+                  sx={{ fontSize: 12, color: NOTE_COLORS.accent }}
+                >
+                  Unpin
+                </ButtonBase>
+              )}
             </Stack>
             <Typography
               sx={{
@@ -273,8 +301,8 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
           >
             <NoteItem
               note={note}
-              isMine={note.author?.id === user?.id}
-              onPin={(n) => handlePin(n, true)}
+              isMine={isMine(note)}
+              onPin={external ? null : (n) => handlePin(n, true)}
             />
           </Box>
         ))}
@@ -302,7 +330,7 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
         <Stack direction="row" alignItems="flex-start" spacing={1.5}>
           <NoteAvatar user={creator} size={40} sx={{ color: '#A0A0A6', bgcolor: '#EDEDEF' }} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={labelSx}>Admin notes</Typography>
+            <Typography sx={labelSx}>{external ? 'Comments' : 'Admin notes'}</Typography>
             <Typography noWrap sx={{ mt: 0.25, fontSize: 18, color: NOTE_COLORS.text }}>
               {creator?.name}
             </Typography>
@@ -379,8 +407,13 @@ export default function CreatorNotesDrawer({ campaignId, creator: creatorProp, o
       <NoteComposer
         key={creatorId}
         participants={participants}
-        posting={postNote.isPending}
+        posting={external ? Boolean(external.posting) : postNote.isPending}
         onSubmit={handlePost}
+        {...(external && {
+          placeholder: 'Add a comment for the Cult Creative team.',
+          allowPin: false,
+          footnote: external.footnote,
+        })}
       />
     </Drawer>
   );
@@ -391,4 +424,14 @@ CreatorNotesDrawer.propTypes = {
   /** Null closes the drawer. */
   creator: PropTypes.object,
   onClose: PropTypes.func.isRequired,
+  external: PropTypes.shape({
+    thread: PropTypes.object,
+    isLoading: PropTypes.bool,
+    error: PropTypes.any,
+    refetch: PropTypes.func,
+    post: PropTypes.func.isRequired,
+    posting: PropTypes.bool,
+    isMine: PropTypes.func.isRequired,
+    footnote: PropTypes.string,
+  }),
 };

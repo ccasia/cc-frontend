@@ -214,8 +214,7 @@ export const processEngagementRateData = (dataSource, platform = 'instagram') =>
     });
   }
 
-  // Default fallback when no valid data
-  return [2.1, 2.8, 3.2];
+  return [];
 };
 
 /**
@@ -268,12 +267,8 @@ export const processMonthlyInteractionsData = (dataSource) => {
     }));
   }
 
-  // Default fallback
-  const fallbackMonths = getLastNMonths(3);
-  return fallbackMonths.map(month => ({
-    month,
-    interactions: 1200 + Math.floor(Math.random() * 800),
-  }));
+  // No real data: return nothing so the chart shows an empty state, never made-up numbers
+  return [];
 };
 
 /**
