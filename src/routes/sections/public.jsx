@@ -15,6 +15,7 @@ const PublicManageCreatorView = lazy(
 );
 
 const ApprovalPage = lazy(() => import('src/pages/public/approval'));
+const SheetApprovalPage = lazy(() => import('src/pages/public/sheet-approval'));
 const HuntLinkPage = lazy(() => import('src/pages/public/hunt-link'));
 
 // ----------------------------------------------------------------------
@@ -47,6 +48,11 @@ export const publicRoutes = [
       {
         path: 'approval/:token',
         element: <ApprovalPage />,
+      },
+      {
+        // Admin-sent approval link: the Master List Sheet on its own, no platform chrome
+        path: 'sheet-approval/:token',
+        element: <SheetApprovalPage />,
       },
     ],
   },

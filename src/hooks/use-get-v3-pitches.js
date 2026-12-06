@@ -10,7 +10,8 @@ const fetcher = (url) => axiosInstance.get(url).then((res) => res.data).catch((e
 
 const noop = () => {};
 
-export default function useGetV3Pitches(campaignId = null, status = null) {
+// `enabled: false` skips the request (e.g. the public approval sheet, which has no login).
+export default function useGetV3Pitches(campaignId = null, status = null, { enabled = true } = {}) {
   // Demo campaign: serve mocked pitches so the client master list shows the
   // reset state (PENDING_REVIEW for every creator) without falling back to
   // shortlisted rows, which force approved statuses.
@@ -26,7 +27,7 @@ export default function useGetV3Pitches(campaignId = null, status = null) {
     url += `?${params.toString()}`;
   }
 
-  const { data, error, isLoading, mutate } = useSWR(isDemoCampaign ? null : url, fetcher, {
+  const { data, error, isLoading, mutate } = useSWR(isDemoCampaign || !enabled ? null : url, fetcher, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     refreshInterval: (latest) =>

@@ -45,7 +45,8 @@ const getAllowedTabs = (submissionVersion) => {
 const CampaignTabs = ({ campaign, isDemo, publicReadonly, forcedTab, variant = 'default' }) => {
   const compact = variant === 'compact';
   const { user } = useAuthContext();
-  const { mainRef } = useMainContext();
+  // Public pages (e.g. client approval) render this outside the dashboard layout, so the context can be missing
+  const mainRef = useMainContext()?.mainRef;
   const theme = useTheme();
 
   const lgUp = useResponsive('up', 'lg');
@@ -128,7 +129,7 @@ const CampaignTabs = ({ campaign, isDemo, publicReadonly, forcedTab, variant = '
 
   useMotionValueEvent(scrollY, 'change', (cur) => {
     const bar = stickyRef.current?.getBoundingClientRect();
-    const main = mainRef.current?.getBoundingClientRect();
+    const main = mainRef?.current?.getBoundingClientRect();
     setIsStuck(cur > 100);
     // if(cur > 100)setIsStuck(true);
 
@@ -176,6 +177,14 @@ const CampaignTabs = ({ campaign, isDemo, publicReadonly, forcedTab, variant = '
       container.removeEventListener('scroll', handleScroll);
     };
   }, [tabsContainerRef]);
+
+  // The sheet used to be its own tab; send anyone with it persisted to the merged master list.
+  useEffect(() => {
+    if (currentTab !== 'masterlist-sheet') return;
+    const next = isClient ? 'creator-master-list' : 'pitch';
+    setCurrentTab(next);
+    localStorage.setItem('campaigndetail', next);
+  }, [currentTab, isClient]);
 
   // Check if current tab is valid for client users
   useEffect(() => {
