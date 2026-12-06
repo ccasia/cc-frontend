@@ -1,5 +1,4 @@
 /* eslint-disable no-nested-ternary */
-import dayjs from 'dayjs';
 /* eslint-disable no-plusplus */
 import PropTypes from 'prop-types';
 import { useSnackbar } from 'notistack';
@@ -42,6 +41,7 @@ import Scrollbar from 'src/components/scrollbar';
 import EmptyContent from 'src/components/empty-content/empty-content';
 
 import PitchModal from './pitch-modal';
+import matchCampaignPercentageFor from './match-campaign-percentage';
 import MediaKitModal from './media-kit-modal';
 import PitchModalMobile from './pitch-modal-mobile';
 import ApprovalSetupModal from './approval-setup-modal';
@@ -483,74 +483,7 @@ const CampaignCreatorMasterListClient = ({
     });
   }, [creators, search, sortDirection, selectedFilter]);
 
-  const matchCampaignPercentage = (pitch) => {
-    if (!pitch) return null;
-
-    const creator = pitch?.user?.creator;
-    const requirements = campaign?.campaignRequirement;
-
-    if (!requirements || !creator) return 100; // Default to 100% if no requirements
-
-    const calculateInterestMatchingPercentage = () => {
-      if (!requirements?.creator_persona?.length || !creator?.interests?.length) return 0;
-
-      // Convert creator interests to lowercase names
-      const creatorInterests = creator.interests
-        .map((int) => (typeof int === 'string' ? int.toLowerCase() : int?.name?.toLowerCase()))
-        .filter(Boolean);
-
-      // Count matching interests
-      const matchingInterests = creatorInterests.filter((interest) =>
-        requirements.creator_persona.map((p) => p.toLowerCase()).includes(interest)
-      ).length;
-
-      return (matchingInterests / requirements.creator_persona.length) * 100;
-    };
-
-    const calculateRequirementMatchingPercentage = () => {
-      let matches = 0;
-      let totalCriteria = 0;
-
-      // Age check
-      if (requirements?.age?.length) {
-        totalCriteria++;
-        const creatorAge = dayjs().diff(dayjs(creator.birthDate), 'year');
-        const isAgeInRange = requirements.age.some((range) => {
-          const [min, max] = range.split('-').map(Number);
-          return creatorAge >= min && creatorAge <= max;
-        });
-        if (isAgeInRange) matches++;
-      }
-
-      // Gender check
-      if (requirements?.gender?.length) {
-        totalCriteria++;
-        const creatorGender =
-          creator.pronounce === 'he/him'
-            ? 'male'
-            : creator.pronounce === 'she/her'
-              ? 'female'
-              : 'nonbinary';
-        if (requirements.gender.includes(creatorGender)) matches++;
-      }
-
-      // Language check
-      if (requirements?.language?.length && creator.languages?.length) {
-        totalCriteria++;
-        const hasLanguageMatch = creator.languages.some((lang) =>
-          requirements.language.map((l) => l.toLowerCase()).includes(lang.toLowerCase())
-        );
-        if (hasLanguageMatch) matches++;
-      }
-
-      return totalCriteria > 0 ? (matches / totalCriteria) * 100 : 0;
-    };
-
-    const interestMatch = calculateInterestMatchingPercentage();
-    const requirementMatch = calculateRequirementMatchingPercentage();
-
-    return Math.round(interestMatch * 0.5 + requirementMatch * 0.5);
-  };
+  const matchCampaignPercentage = (pitch) => matchCampaignPercentageFor(pitch, campaign);
 
   const handleViewPitch = (pitch) => {
     setIsPitchModalReadOnly(false);
