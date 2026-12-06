@@ -1093,7 +1093,12 @@ const CampaignAgreementEdit = ({
                     control={control}
                     render={({ field }) => (
                       <NumericFormat
-                        {...field}
+                        // Not {...field}: its onChange would run after onValueChange and store the
+                        // formatted text ("5,000"), which reads as NaN and drops the typed count.
+                        name={field.name}
+                        value={field.value ?? ''}
+                        onBlur={field.onBlur}
+                        getInputRef={field.ref}
                         customInput={RHFTextField}
                         allowNegative={false}
                         thousandSeparator

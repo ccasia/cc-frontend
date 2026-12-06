@@ -151,18 +151,16 @@ const MediaKit = ({ id, hideBackButton = false, hideShareButton = false }) => {
 
   const socialMediaAnalytics = useMemo(() => {
     if (currentTab === 'instagram') {
+      // Use the freshly synced Instagram data if available, fallback to database
+      const ig = instagramData?.instagramUser || data?.creator?.instagramUser;
       return {
-        followers: data?.creator?.instagramUser?.followers_count || 0,
+        followers: ig?.followers_count || 0,
         engagement_rate: `${
-          calculateEngagementRate(
-            (data?.creator?.instagramUser?.totalLikes ?? 0) +
-              (data?.creator?.instagramUser?.totalComments ?? 0),
-            data?.creator?.instagramUser?.followers_count
-          ) || 0
+          calculateEngagementRate((ig?.totalLikes ?? 0) + (ig?.totalComments ?? 0), ig?.followers_count) || 0
         }`,
-        averageLikes: data?.creator?.instagramUser?.averageLikes || 0,
-        averageComments: data?.creator?.instagramUser?.averageComments || 0,
-        username: data?.creator?.instagramUser?.username,
+        averageLikes: ig?.averageLikes || 0,
+        averageComments: ig?.averageComments || 0,
+        username: ig?.username,
       };
     }
 
@@ -185,7 +183,7 @@ const MediaKit = ({ id, hideBackButton = false, hideShareButton = false }) => {
       engagement_rate: 0,
       averageLikes: 0,
     };
-  }, [data, currentTab, tiktokData]);
+  }, [data, currentTab, tiktokData, instagramData]);
 
   // Helper function for screenshot styles
   const getScreenshotStyles = useCallback(

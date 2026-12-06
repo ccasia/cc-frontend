@@ -60,8 +60,11 @@ import CampaignTabContentSkeleton, {
 // Tab value -> chunk. A `-client` key is the client variant of the same tab.
 const TAB_LOADERS = {
   'campaign-content': () => import('../campaign-detail-content-client'),
+  // Old client list: only the public approval page and the demo still use it.
   'creator-master-list': () => import('../campaign-creator-master-list-client'),
-  pitch: () => import('../../client/v3-pitches/campaign-v3-pitches-wrapper'),
+  // Signed-in clients get the Master List Sheet, the same view admins have.
+  'creator-master-list-client': () => import('../masterlist-sheet/masterlist-sheet-view'),
+  pitch: () => import('../masterlist-sheet/masterlist-sheet-view'),
   agreement: () => import('../campaign-agreements'),
   // HIDE: logistics
   logistics: () => import('src/sections/logistics/campaign-logistics-view'),
@@ -78,7 +81,7 @@ const TAB_LOADERS = {
 
 const CampaignDetailContentClient = lazy(TAB_LOADERS['campaign-content']);
 const CampaignCreatorMasterListClient = lazy(TAB_LOADERS['creator-master-list']);
-const CampaignV3PitchesWrapper = lazy(TAB_LOADERS.pitch);
+const MasterlistSheetView = lazy(TAB_LOADERS.pitch);
 const CampaignAgreements = lazy(TAB_LOADERS.agreement);
 const CampaignLogisticsView = lazy(TAB_LOADERS.logistics);
 const CampaignInvoicesList = lazy(TAB_LOADERS.invoices);
@@ -277,11 +280,22 @@ const CampaignDetailView = ({
       case 'campaign-content':
         return <CampaignDetailContentClient campaign={campaign} />;
       case 'creator-master-list':
+        // Public read-only approval pages and the demo keep the old list; signed-in
+        // users get the sheet.
+        if (publicReadonly || isDemo) {
+          return (
+            <CampaignCreatorMasterListClient
+              campaign={campaign}
+              campaignMutate={campaignMutate}
+              fallbackApprovalEntries={publicApprovalEntries}
+            />
+          );
+        }
         return (
-          <CampaignCreatorMasterListClient
+          <MasterlistSheetView
             campaign={campaign}
             campaignMutate={campaignMutate}
-            fallbackApprovalEntries={publicApprovalEntries}
+            isDisabled={isDisabled}
           />
         );
       case 'agreement':
@@ -316,10 +330,13 @@ const CampaignDetailView = ({
           <CampaignDetailBrand brand={campaign?.brand ?? campaign?.company} campaign={campaign} />
         );
       case 'pitch':
+      case 'masterlist-sheet': // old separate tab, may still be persisted
         return (
-          <CampaignV3PitchesWrapper
+          <MasterlistSheetView
             campaign={campaign}
             campaignMutate={campaignMutate}
+            // The sheet itself keeps admin-only edits (outreach, Angle/Recipe) away from clients;
+            // clients still approve / reject from the creator popup.
             isDisabled={isDisabled}
           />
         );

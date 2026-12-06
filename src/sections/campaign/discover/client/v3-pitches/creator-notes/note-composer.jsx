@@ -8,7 +8,15 @@ import { encodeMentions, getMentionQuery } from './mentions';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
-export default function NoteComposer({ participants, posting, onSubmit }) {
+export default function NoteComposer({
+  participants,
+  posting,
+  onSubmit,
+  // The public approval link reuses this composer with its own copy and no pinning.
+  placeholder = 'Add a note for campaign admins. Type @ to mention.',
+  allowPin = true,
+  footnote = 'Not visible to creators or clients.',
+}) {
   const listId = useId();
   const inputRef = useRef(null);
   const boxRef = useRef(null);
@@ -103,7 +111,7 @@ export default function NoteComposer({ participants, posting, onSubmit }) {
           maxRows={8}
           fullWidth
           value={draft}
-          placeholder="Add a note for campaign admins. Type @ to mention."
+          placeholder={placeholder}
           onChange={(event) => {
             setDraft(event.target.value);
             syncMention(event.target.value, event.target.selectionStart);
@@ -121,21 +129,23 @@ export default function NoteComposer({ participants, posting, onSubmit }) {
         />
 
         <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 0.75 }}>
-          <ButtonBase
-            disableRipple
-            aria-pressed={pinDraft}
-            onClick={() => setPinDraft((v) => !v)}
-            sx={{
-              px: 1.125,
-              py: 0.5,
-              borderRadius: 999,
-              fontSize: 12.5,
-              border: `1px solid ${pinDraft ? NOTE_COLORS.accent : '#E5E5E5'}`,
-              color: pinDraft ? NOTE_COLORS.accent : NOTE_COLORS.secondary,
-            }}
-          >
-            Pin as sidenote
-          </ButtonBase>
+          {allowPin && (
+            <ButtonBase
+              disableRipple
+              aria-pressed={pinDraft}
+              onClick={() => setPinDraft((v) => !v)}
+              sx={{
+                px: 1.125,
+                py: 0.5,
+                borderRadius: 999,
+                fontSize: 12.5,
+                border: `1px solid ${pinDraft ? NOTE_COLORS.accent : '#E5E5E5'}`,
+                color: pinDraft ? NOTE_COLORS.accent : NOTE_COLORS.secondary,
+              }}
+            >
+              Pin as sidenote
+            </ButtonBase>
+          )}
           <Box sx={{ flex: 1 }} />
           <Typography sx={{ fontSize: 12, color: NOTE_COLORS.secondary }}>
             {isMac ? '⌘↵' : 'Ctrl+↵'}
@@ -160,9 +170,11 @@ export default function NoteComposer({ participants, posting, onSubmit }) {
         </Stack>
       </Box>
 
-      <Typography sx={{ mt: 1, fontSize: 12, color: NOTE_COLORS.secondary }}>
-        Not visible to creators or clients.
-      </Typography>
+      {footnote && (
+        <Typography sx={{ mt: 1, fontSize: 12, color: NOTE_COLORS.secondary }}>
+          {footnote}
+        </Typography>
+      )}
 
       <Popper
         open={showMentions}
@@ -215,4 +227,7 @@ NoteComposer.propTypes = {
   participants: PropTypes.array.isRequired,
   posting: PropTypes.bool,
   onSubmit: PropTypes.func.isRequired,
+  placeholder: PropTypes.string,
+  allowPin: PropTypes.bool,
+  footnote: PropTypes.string,
 };
