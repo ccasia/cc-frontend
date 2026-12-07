@@ -52,6 +52,15 @@ const CREATOR_NAME_PATTERNS = [
   // "Invoice details updated on INV-123 for Name"
   /[Ii]nvoice details updated on\s+[\w-]+\s+for\s+"?([^"]+?)"?\s*$/,
 
+  // Posting link reviewed: X approved / requested changes on Name's submission Posting Link
+  /^.+? (?:approved|requested changes on) (.+?)(?:'s|’s) submission Posting Link$/i,
+
+  // Receipts: Name submitted 2 receipts / resubmitted receipt / Reimbursement RB-x for Name / Receipt required for Name
+  /^(.+?) (?:submitted \d+ receipts?|resubmitted receipt RB-)/i,
+  /^Reimbursement RB-\S+ for (.+?) was /i,
+  /^Draft invoice \S+ for (.+?) was removed/i,
+  /^Receipt (?:no longer )?required for (.+?)(?: \(Agreement \d+\))?$/i,
+
   // changed the amount from X to Y for "Name"
   /changed the amount from .+? to .+? for\s+"?([^"]+?)"?\s*$/i,
 
@@ -230,6 +239,32 @@ export function extractEditSection(rawMessage) {
 }
 
 // ---------------------------------------------------------------------------
+// Receipts a receipt log line is about, from the campaign's reimbursement rounds.
+// New lines carry metadata ids; older ones only have an RB- reference or the creator's name.
+// ---------------------------------------------------------------------------
+
+export const RECEIPT_LOG_CATEGORIES = new Set(['Receipt Submitted', 'Receipt Approved', 'Receipt Rejected']);
+
+export function findLogReceipts(log, rounds, creatorName) {
+  if (!log || !rounds?.length) return [];
+
+  const meta = log.metadata || {};
+  const withCurrency = (round) => (round?.receipts || []).map((receipt) => ({ ...receipt, currency: round.currency }));
+  const all = rounds.flatMap(withCurrency);
+
+  if (meta.receiptId) return all.filter((receipt) => receipt.id === meta.receiptId);
+
+  const reference = log.action?.match(/\bRB-\w+-\d+\b/i)?.[0]?.toUpperCase();
+  if (reference) return all.filter((receipt) => receipt.reference === reference);
+
+  const round = meta.agreementId
+    ? rounds.find((r) => r.agreementId === meta.agreementId)
+    : rounds.find((r) => r.submittedAt && r.user?.name === creatorName);
+
+  return withCurrency(round).filter((receipt) => receipt.status !== 'DRAFT');
+}
+
+// ---------------------------------------------------------------------------
 // Categories that should populate creator context
 // ---------------------------------------------------------------------------
 
@@ -238,7 +273,8 @@ const CREATOR_CATEGORIES = new Set([
   'Shortlisted', 'Withdrawal', 'Removal',
   'Agreement Sent', 'Agreement', 'Agreement Approved', 'Agreement Rejected',
   'First Draft', 'Final Draft', 'Posting',
-  'Draft Approved', 'Changes Requested', 'Draft Rejected',
+  'Draft Approved', 'Changes Requested', 'Draft Rejected', 'Posting Approved',
+  'Receipt Required', 'Receipt Submitted', 'Receipt Approved', 'Receipt Rejected', 'Receipt Removed', 'Invoice Removed',
   'Outreach',
   'Logistics', 'Logistics Shipped', 'Logistics Received', 'Logistics Completed', 'Logistics Issue', 'Logistics Resolved',
 ]);
