@@ -4,6 +4,7 @@ import dayjs from 'dayjs';
 import PropTypes from 'prop-types';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import React, { useMemo, useState, useEffect } from 'react';
 
 import { alpha } from '@mui/material/styles';
@@ -58,6 +59,7 @@ import { useGetAllCreators } from 'src/api/creator';
 import Iconify from 'src/components/iconify';
 import Markdown from 'src/components/markdown';
 
+import { creatorNoteKeys } from './creator-notes/api';
 import WarningMessage from './guest-extraction/warning-message';
 import useNoClientGuard from './no-client-guard/use-no-client-guard';
 import CampaignAgreementEdit from '../../admin/campaign-agreement-edit';
@@ -1374,6 +1376,7 @@ export function ViewGuestCreatorModal({
   isDisabled = false,
 }) {
   const { enqueueSnackbar } = useSnackbar();
+  const queryClient = useQueryClient();
   const { data: allCreators, isLoading: creatorsLoading } = useGetAllCreators();
 
   const [selectedPlatformCreator, setSelectedPlatformCreator] = React.useState(null);
@@ -1527,6 +1530,8 @@ export function ViewGuestCreatorModal({
       enqueueSnackbar(response.data.message || 'Successfully linked creator!', {
         variant: 'success',
       });
+      // The swap moves admin notes to the platform creator's id.
+      queryClient.invalidateQueries({ queryKey: creatorNoteKeys.all(campaign.id) });
 
       // Reset selection
       setSelectedPlatformCreator(null);
