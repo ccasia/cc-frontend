@@ -42,6 +42,7 @@ import {
 const COMPACT_AT = 40;
 const EXPAND_AT = 8;
 const EASE = '200ms cubic-bezier(0.23, 1, 0.32, 1)';
+const ADMIN_ROLES = ['admin', 'superadmin'];
 
 // ---------------------------------------------------------------------------
 
@@ -166,11 +167,11 @@ export const CampaignLog = ({ open, campaign: campaignProp, onClose }) => {
   // Tab counts reflect active filters
   const tabCounts = useMemo(() => getTabCounts(baseFilteredLogs), [baseFilteredLogs]);
 
-  // Build unique admin list for the admin filter dropdown
+  // Staff only (CSM, Finance, superadmin…); creators and clients who acted are left out
   const adminList = useMemo(() => {
     const admins = new Set();
     classifiedLogs.forEach((log) => {
-      if (log.performedBy && log.performedBy !== 'System') admins.add(log.performedBy);
+      if (ADMIN_ROLES.includes(log.performerRole)) admins.add(log.performedBy);
     });
     return Array.from(admins).sort();
   }, [classifiedLogs]);
