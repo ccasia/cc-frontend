@@ -238,6 +238,21 @@ export const CampaignLog = ({ open, campaign: campaignProp, onClose }) => {
     setSelectedLogId(null);
   }, []);
 
+  // From the detail Timeline: if the filters hide that log, clear them so it shows in the list
+  const handleJumpToLog = useCallback(
+    (id) => {
+      if (!filteredLogs.some((log) => log.id === id)) {
+        setCurrentTab('all');
+        setSearchQuery('');
+        setCreatorFilter('');
+        setAdminFilter('');
+        setActionFilter('');
+      }
+      setSelectedLogId(id);
+    },
+    [filteredLogs]
+  );
+
   const campaignImage = campaign?.campaignBrief?.images?.[0] || '';
 
   return (
@@ -397,6 +412,7 @@ export const CampaignLog = ({ open, campaign: campaignProp, onClose }) => {
             allLabel="All Creators"
             people={creatorList}
             photoMap={photoMap}
+            searchable
           />
         </Box>
       </Box>
@@ -447,6 +463,7 @@ export const CampaignLog = ({ open, campaign: campaignProp, onClose }) => {
           <CampaignLogDetailPanel
             log={selectedLog}
             allLogs={classifiedLogs}
+            onSelectLog={handleJumpToLog}
             campaign={campaign}
             photoMap={photoMap}
             invoices={invoices}

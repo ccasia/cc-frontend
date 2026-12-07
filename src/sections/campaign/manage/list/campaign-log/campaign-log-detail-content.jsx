@@ -81,7 +81,7 @@ function stripTokens(text) {
 // JourneyDropdown — collapsible creator journey, newest-first
 // ---------------------------------------------------------------------------
 
-function JourneyDropdown({ creatorName, creatorPhoto, journey, selectedId, photoMap }) {
+function JourneyDropdown({ creatorName, creatorPhoto, journey, selectedId, photoMap, onSelect }) {
   const [open, setOpen] = useState(false);
 
   if (journey.length <= 1) return null;
@@ -151,15 +151,26 @@ function JourneyDropdown({ creatorName, creatorPhoto, journey, selectedId, photo
             return (
               <Box
                 key={entry.id}
+                component="button"
+                type="button"
+                disabled={isSelected}
+                onClick={() => onSelect?.(entry.id)}
+                aria-label={`Go to: ${stripTokens(entry.formattedSummary)}`}
                 sx={{
                   display: 'flex',
+                  width: 'calc(100% + 8px)',
                   minHeight: 36,
-                  ...(isSelected && {
-                    bgcolor: '#F5F7FF',
-                    borderRadius: 1,
-                    mx: -0.5,
-                    px: 0.5,
-                  }),
+                  mx: -0.5,
+                  px: 0.5,
+                  border: 0,
+                  borderRadius: 1,
+                  bgcolor: isSelected ? '#F5F7FF' : 'transparent',
+                  font: 'inherit',
+                  textAlign: 'left',
+                  cursor: isSelected ? 'default' : 'pointer',
+                  transition: 'background-color 150ms ease',
+                  '&:hover:not(:disabled)': { bgcolor: '#F4F4F5' },
+                  '&:focus-visible': { outline: '2px solid #1340FF', outlineOffset: -2 },
                 }}
               >
                 {/* Dot + line column */}
@@ -235,6 +246,7 @@ JourneyDropdown.propTypes = {
   journey: PropTypes.array.isRequired,
   selectedId: PropTypes.string,
   photoMap: PropTypes.instanceOf(Map),
+  onSelect: PropTypes.func,
 };
 
 // ---------------------------------------------------------------------------
@@ -899,7 +911,7 @@ StatusBadge.propTypes = { label: PropTypes.string };
 // Main component
 // ---------------------------------------------------------------------------
 
-export default function CampaignLogDetailContent({ log, allLogs, campaign, photoMap, invoices, invoicesLoading, logistics, logisticsLoading }) {
+export default function CampaignLogDetailContent({ log, allLogs, onSelectLog, campaign, photoMap, invoices, invoicesLoading, logistics, logisticsLoading }) {
   const meta = getCategoryMeta(log.category);
   const badge = getPerformerBadge(log.performerRole);
   const context = extractLogContext(log, campaign);
@@ -1014,6 +1026,7 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
                 journey={journey}
                 selectedId={log.id}
                 photoMap={photoMap}
+                onSelect={onSelectLog}
               />
             </DetailCard>
           </Box>
@@ -1026,6 +1039,7 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
 CampaignLogDetailContent.propTypes = {
   log: PropTypes.object.isRequired,
   allLogs: PropTypes.array,
+  onSelectLog: PropTypes.func,
   campaign: PropTypes.object,
   photoMap: PropTypes.instanceOf(Map),
   invoices: PropTypes.array,
