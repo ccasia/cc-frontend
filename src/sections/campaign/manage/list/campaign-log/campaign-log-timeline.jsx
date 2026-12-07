@@ -85,9 +85,19 @@ export default function CampaignLogTimeline({ logs, photoMap, selectedLogId, onS
     return () => observer.disconnect();
   }, []);
 
+  // Bring the selected log into view (e.g. picked from the detail Timeline); no-op if it's visible
+  const selectedIndex = useMemo(
+    () => flatItems.findIndex((item) => item.entry?.id === selectedLogId),
+    [flatItems, selectedLogId]
+  );
+  const isReady = height > 0;
+  useEffect(() => {
+    if (isReady && selectedIndex > -1) listRef.current?.scrollToItem(selectedIndex, 'smart');
+  }, [selectedIndex, isReady]);
+
   return (
     <div ref={wrapRef} style={{ height: '100%' }}>
-      {height > 0 && (
+      {isReady && (
     <VariableSizeList
       ref={listRef}
       height={height}

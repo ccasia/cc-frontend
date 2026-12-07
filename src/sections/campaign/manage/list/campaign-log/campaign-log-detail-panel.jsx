@@ -27,7 +27,7 @@ function useEnterOnChange(ref, key) {
 
 // ---------------------------------------------------------------------------
 
-export default function CampaignLogDetailPanel({ log, allLogs, campaign, photoMap, invoices, invoicesLoading, logistics, logisticsLoading }) {
+export default function CampaignLogDetailPanel({ log, allLogs, onSelectLog, campaign, photoMap, invoices, invoicesLoading, logistics, logisticsLoading }) {
   const ref = useRef(null);
   useEnterOnChange(ref, log?.id);
 
@@ -38,6 +38,7 @@ export default function CampaignLogDetailPanel({ log, allLogs, campaign, photoMa
       <CampaignLogDetailContent
         log={log}
         allLogs={allLogs}
+        onSelectLog={onSelectLog}
         campaign={campaign}
         photoMap={photoMap}
         invoices={invoices}
@@ -52,6 +53,7 @@ export default function CampaignLogDetailPanel({ log, allLogs, campaign, photoMa
 CampaignLogDetailPanel.propTypes = {
   log: PropTypes.object,
   allLogs: PropTypes.array,
+  onSelectLog: PropTypes.func,
   campaign: PropTypes.object,
   photoMap: PropTypes.instanceOf(Map),
   invoices: PropTypes.array,
