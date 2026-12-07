@@ -56,6 +56,8 @@ export const ACTION_CHIP_MAP = {
   shortlisted:        { label: 'Shortlisted',       color: '#8E33FF' },
   maybe:              { label: 'Maybe',             color: '#F59E0B' },
   paid:               { label: 'Paid',              color: '#1340FF' },
+  generated:          { label: 'Generated',         color: '#8E33FF' },
+  removed:            { label: 'Removed',           color: '#8E8E93' },
   draft:              { label: 'Draft',             color: '#8E8E93' },
   shipped:            { label: 'Shipped',           color: '#1340FF' },
   received:           { label: 'Received',          color: '#22C55E' },
