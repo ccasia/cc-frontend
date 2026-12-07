@@ -20,7 +20,7 @@ const CARD_SX = {
   px: 2,
   py: 1,
   cursor: 'pointer',
-  transition: 'background-color 0.15s',
+  transition: 'background-color 150ms ease, box-shadow 150ms ease',
 };
 
 const TOP_ROW_SX = { display: 'flex', alignItems: 'center' };
