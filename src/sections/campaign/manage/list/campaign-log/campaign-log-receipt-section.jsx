@@ -16,36 +16,21 @@ import {
 import Iconify from 'src/components/iconify';
 
 import DetailCard from './campaign-log-detail-card';
+import PreviewFrame from './campaign-log-preview-frame';
 import { renderChip } from './campaign-log-render-utils';
 import { findLogReceipts } from './campaign-log-detail-utils';
 
-// The shared pending yellow is too light for chip text on white
-const statusChipColor = (status) => (status === 'PENDING_REVIEW' ? '#FFAB00' : RECEIPT_STATUS[status]?.color);
+// Darker text shades so status chips pass 4.5:1 on white
+const STATUS_TEXT = { DRAFT: '#6E6E73', PENDING_REVIEW: '#B54708', APPROVED: '#22C55E', REJECTED: '#B42318' };
+const statusChipColor = (status) => STATUS_TEXT[status] || RECEIPT_STATUS[status]?.color;
 
 function ReceiptPreview({ receipt }) {
   const [failed, setFailed] = useState(false);
   const isPdf = isPdfReceipt(receipt);
-  const showImage = !isPdf && !failed;
 
   return (
-    <Box
-      component="a"
-      href={receipt.fileUrl}
-      target="_blank"
-      rel="noopener"
-      sx={{
-        position: 'relative',
-        height: 180,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        borderRadius: 1,
-        bgcolor: '#F4F4F5',
-        overflow: 'hidden',
-        '&:hover .receipt-open': { opacity: 1 },
-      }}
-    >
-      {showImage ? (
+    <PreviewFrame href={receipt.fileUrl}>
+      {!isPdf && !failed ? (
         <Box
           component="img"
           src={receipt.fileUrl}
@@ -59,29 +44,7 @@ function ReceiptPreview({ receipt }) {
           <Typography sx={{ fontSize: 12, textAlign: 'center' }}>{receipt.fileName}</Typography>
         </Stack>
       )}
-
-      <Box
-        className="receipt-open"
-        sx={{
-          position: 'absolute',
-          top: 8,
-          right: 8,
-          width: 28,
-          height: 28,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          borderRadius: '50%',
-          bgcolor: '#FFFFFF',
-          color: '#636366',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.12)',
-          opacity: 0,
-          transition: 'opacity 0.15s',
-        }}
-      >
-        <Iconify icon="eva:external-link-outline" width={16} />
-      </Box>
-    </Box>
+    </PreviewFrame>
   );
 }
 
@@ -156,8 +119,7 @@ export default function DetailReceiptSection({ log, campaignId, creatorName }) {
   return (
     <DetailCard
       icon="solar:document-medicine-bold"
-      iconColor="#00B8D9"
-      headerBg="#E6F9FD"
+      iconColor="#006C9C"
       label={receipts.length > 1 ? `Receipts (${receipts.length})` : 'Receipt'}
     >
       {renderBody()}

@@ -20,6 +20,7 @@ import DetailCard from './campaign-log-detail-card';
 import LogMetaRows, { LogAge } from './campaign-log-meta-rows';
 import { renderActionParts } from './campaign-log-render-utils';
 import DetailReceiptSection from './campaign-log-receipt-section';
+import DetailInvoiceSection from './campaign-log-invoice-section';
 import { formatLogTime, getCategoryMeta, getPerformerBadge } from './campaign-log-utils';
 import { extractLogContext, RECEIPT_LOG_CATEGORIES, extractCreatorNameFromLog } from './campaign-log-detail-utils';
 
@@ -240,136 +241,11 @@ JourneyDropdown.propTypes = {
 // Sub-components
 // ---------------------------------------------------------------------------
 
-function InvoiceActionButton({ isLoading, matchedInvoice, onViewPdf }) {
-  if (isLoading) {
-    return (
-      <Typography sx={{ fontSize: 12, mt: 0.75, color: '#8e8e93' }}>Loading invoice...</Typography>
-    );
-  }
-
-  if (!matchedInvoice) return null;
-
-  return (
-    <Box
-      component="button"
-      onClick={onViewPdf}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: 0.75,
-        width: '100%',
-        mt: 1,
-        py: 0.625,
-        border: '1px dashed #E7E7E7',
-        borderRadius: 1,
-        bgcolor: 'transparent',
-        color: '#636366',
-        fontSize: 12,
-        fontWeight: 600,
-        cursor: 'pointer',
-        transition: 'all 0.15s',
-        '&:hover': { borderColor: '#8E33FF', color: '#8E33FF', bgcolor: '#FAFAFE' },
-      }}
-    >
-      <Iconify icon="solar:eye-bold" width={15} />
-      View Invoice
-    </Box>
-  );
-}
-
-InvoiceActionButton.propTypes = {
-  isLoading: PropTypes.bool,
-  matchedInvoice: PropTypes.object,
-  onViewPdf: PropTypes.func,
-};
-
-function DetailInvoiceSection({ invoice, invoices, invoicesLoading }) {
-  const [pdfOpen, setPdfOpen] = useState(false);
-
-  const targetNum = invoice?.invoiceNumber?.trim()?.toUpperCase();
-  const matchedInvoice = invoices?.find(
-    (inv) => inv.invoiceNumber?.trim()?.toUpperCase() === targetNum
-  );
-  const isLoading = invoicesLoading && !matchedInvoice;
-
-  const { invoice: fullInvoice, isLoading: fullInvoiceLoading } = useGetInvoiceById(
-    pdfOpen && matchedInvoice?.id ? matchedInvoice.id : null
-  );
-
-  return (
-    <>
-      <DetailCard icon="solar:bill-list-bold" iconColor="#8E33FF" headerBg="#F3E8FF" label="Invoice">
-        {invoice?.invoiceNumber && (
-          <Typography sx={{ fontSize: 15, fontWeight: 700, color: '#221F20', mb: 0.25 }}>
-            #{invoice.invoiceNumber}
-          </Typography>
-        )}
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
-          {matchedInvoice?.amount != null && (
-            <Typography sx={{ fontSize: 13, color: '#636366' }}>
-              {matchedInvoice.currency || 'MYR'} {matchedInvoice.amount}
-            </Typography>
-          )}
-          {matchedInvoice?.status && (
-            <>
-              {matchedInvoice?.amount != null && (
-                <Typography component="span" sx={{ fontSize: 12, color: '#C7C7CC' }}>{'\u00B7'}</Typography>
-              )}
-              <StatusBadge label={matchedInvoice.status} />
-            </>
-          )}
-        </Box>
-        <InvoiceActionButton
-          isLoading={isLoading}
-          matchedInvoice={matchedInvoice}
-          onViewPdf={() => setPdfOpen(true)}
-        />
-      </DetailCard>
-
-      <Dialog
-        open={pdfOpen}
-        onClose={() => setPdfOpen(false)}
-        maxWidth="lg"
-        fullWidth
-        PaperProps={{
-          sx: { bgcolor: '#F4F4F4', borderRadius: 2, height: '90vh', overflow: 'hidden' },
-        }}
-      >
-        <IconButton
-          onClick={() => setPdfOpen(false)}
-          sx={{ position: 'absolute', right: 12, top: 12, color: '#636366', zIndex: 1 }}
-        >
-          <Iconify icon="eva:close-fill" width={22} />
-        </IconButton>
-        <Box sx={{ height: 1, pt: 6, pb: 2, px: 2 }}>
-          {pdfOpen && fullInvoiceLoading && (
-            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
-              <Typography sx={{ color: '#8e8e93' }}>Loading invoice...</Typography>
-            </Box>
-          )}
-          {pdfOpen && fullInvoice && (
-            <PDFViewer width="100%" height="100%" style={{ border: 'none' }}>
-              <InvoicePDF invoice={fullInvoice} currentStatus={fullInvoice.status} />
-            </PDFViewer>
-          )}
-        </Box>
-      </Dialog>
-    </>
-  );
-}
-
-DetailInvoiceSection.propTypes = {
-  invoice: PropTypes.object,
-  invoices: PropTypes.array,
-  invoicesLoading: PropTypes.bool,
-};
-
 // ---------------------------------------------------------------------------
 
 function DetailCampaignSection({ info }) {
   return (
-    <DetailCard icon="solar:flag-bold" iconColor="#1340FF" headerBg="#EBF0FF" label="Campaign">
+    <DetailCard icon="solar:flag-bold" iconColor="#1340FF" label="Campaign">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
         {info.image ? (
           <Box
@@ -430,7 +306,7 @@ function formatChangeValue(val) {
 
 function DetailChangesSection({ changes, sectionName }) {
   return (
-    <DetailCard icon="solar:pen-bold" iconColor="#1340FF" headerBg="#EBF0FF" label={sectionName || 'Changes'}>
+    <DetailCard icon="solar:pen-bold" iconColor="#1340FF" label={sectionName || 'Changes'}>
       {changes.map((change, idx) => (
         <Box
           key={idx}
@@ -494,7 +370,7 @@ function DetailAmountSection({ amountChange, invoices, invoicesLoading }) {
 
   return (
     <>
-      <DetailCard icon="solar:tag-price-bold" iconColor="#FFAB00" headerBg="#FFF8E6" label="Amount Change">
+      <DetailCard icon="solar:tag-price-bold" iconColor="#B76E00" label="Amount Change">
         <Stack spacing={1.25}>
           {amountChange.invoiceNumber && (
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
@@ -643,7 +519,7 @@ TrackingLinkRow.propTypes = { href: PropTypes.string };
 function DetailLogisticsSection({ logistic, isLoading, action, rawAction, metadata }) {
   if (isLoading) {
     return (
-      <DetailCard icon="solar:box-bold" iconColor="#00B8D9" headerBg="#E6F9FD" label="Shipping Details">
+      <DetailCard icon="solar:box-bold" iconColor="#006C9C" label="Shipping Details">
         <Typography sx={{ fontSize: 12, color: '#8e8e93' }}>Loading logistics...</Typography>
       </DetailCard>
     );
@@ -687,13 +563,12 @@ function DetailLogisticsSection({ logistic, isLoading, action, rawAction, metada
   const isIssue = action === 'issue';
   const isResolved = action === 'resolved';
   let cardIcon = 'solar:box-bold';
-  let cardIconColor = '#00B8D9';
-  let cardHeaderBg = '#E6F9FD';
-  if (isIssue) { cardIcon = 'solar:danger-triangle-bold'; cardIconColor = '#FF5630'; cardHeaderBg = '#FFF2EE'; }
-  if (isResolved) { cardIcon = 'solar:check-circle-bold'; cardIconColor = '#22C55E'; cardHeaderBg = '#E8FAF0'; }
+  let cardIconColor = '#006C9C';
+  if (isIssue) { cardIcon = 'solar:danger-triangle-bold'; cardIconColor = '#FF5630'; }
+  if (isResolved) { cardIcon = 'solar:check-circle-bold'; cardIconColor = '#22C55E'; }
 
   return (
-    <DetailCard icon={cardIcon} iconColor={cardIconColor} headerBg={cardHeaderBg} label={cardLabel}>
+    <DetailCard icon={cardIcon} iconColor={cardIconColor} label={cardLabel}>
       {/* ── assigned ── */}
       {action === 'assigned' && hasMetadataItems && (
         <Box sx={{ display: 'flex', gap: 0.75, mb: 0.75 }}>
@@ -1052,7 +927,7 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
     <Box sx={{ height: '100%', overflow: 'auto', pb: 1 }}>
       {/* ── Event card ── */}
       <Box sx={{ mx: 2, mt: 2, mb: 1 }}>
-        <DetailCard icon="solar:clipboard-text-bold" iconColor="#1340FF" headerBg="#EBF0FF"
+        <DetailCard icon="solar:clipboard-text-bold" iconColor="#1340FF"
           label="Log details"
           action={<LogAge createdAt={log.createdAt} />}
         >
@@ -1077,7 +952,7 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
           )}
 
           {!(context.changes?.length > 0) && context.editSection && (
-            <DetailCard icon="solar:pen-bold" iconColor="#1340FF" headerBg="#EBF0FF" label="Section Edited">
+            <DetailCard icon="solar:pen-bold" iconColor="#1340FF" label="Section Edited">
               <Typography sx={{ fontSize: 13, color: '#221F20', fontWeight: 500 }}>
                 {context.editSection}
               </Typography>
@@ -1108,7 +983,6 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
           <DetailCard
             icon="solar:users-group-rounded-bold"
             iconColor="#8E33FF"
-            headerBg="#F3E8FF"
             label={`Creators Sent (${log.metadata.creatorNames.length})`}
           >
             <Stack spacing={1}>
@@ -1133,7 +1007,7 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
         /* ── Creator Journey (collapsible dropdown) ── */
         journey.length > 1 && (
           <Box sx={{ mx: 2, mb: 1 }}>
-            <DetailCard icon="solar:history-bold" iconColor="#1340FF" headerBg="#EBF0FF" label="Timeline">
+            <DetailCard icon="solar:history-bold" iconColor="#1340FF" label="Timeline">
               <JourneyDropdown
                 creatorName={creatorName}
                 creatorPhoto={creatorPhoto}
