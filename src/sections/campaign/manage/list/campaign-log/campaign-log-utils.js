@@ -179,7 +179,7 @@ const CATEGORY_META = {
   'Campaign Edit':    { color: '#1340FF', bg: '#EBF0FF', icon: 'solar:pen-bold' },
   Outreach:           { color: '#00B8D9', bg: '#E6F9FD', icon: 'solar:letter-bold' },
   Pitch:              { color: '#F59E0B', bg: '#FFF8E6', icon: 'solar:hand-stars-bold' },
-  'Pitch Maybe':      { color: '#F59E0B', bg: '#FFF8E6', icon: 'solar:question-circle-bold' },
+  'Pitch Maybe':      { color: '#FFC702', bg: '#FFF9E0', icon: 'solar:question-circle-bold' },
   'Pitch Approved':   { color: '#22C55E', bg: '#E8FAF0', icon: 'solar:check-circle-bold' },
   'Pitch Rejected':   { color: '#FF5630', bg: '#FFEEEB', icon: 'solar:close-circle-bold' },
   'Creator List Approval': { color: '#8B5CF6', bg: '#F3E8FF', icon: 'solar:letter-unread-bold' },

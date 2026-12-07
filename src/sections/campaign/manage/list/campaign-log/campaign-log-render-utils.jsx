@@ -52,9 +52,9 @@ export const STATUS_CHIP_SX = {
 export const ACTION_CHIP_MAP = {
   approved:           { label: 'Approved',          color: '#22C55E' },
   rejected:           { label: 'Rejected',          color: '#B42318' },
-  changes_requested:  { label: 'Changes Requested', color: '#B54708' },
+  changes_requested:  { label: 'Changes Requested', color: '#FFAB00' },
   shortlisted:        { label: 'Shortlisted',       color: '#8E33FF' },
-  maybe:              { label: 'Maybe',             color: '#B54708' },
+  maybe:              { label: 'Maybe',             color: '#FFC702' },
   paid:               { label: 'Paid',              color: '#1340FF' },
   generated:          { label: 'Generated',         color: '#8E33FF' },
   removed:            { label: 'Removed',           color: '#6E6E73' },
