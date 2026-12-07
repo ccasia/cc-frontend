@@ -968,8 +968,8 @@ export function formatLogTime(createdAt, { relative = false, detailed = false } 
 export function getPerformerBadge(role) {
   if (!role) return null;
   const r = role.toLowerCase();
-  if (r === 'system') return { label: 'System', color: '#00B8D9', bg: '#E6F9FD' };
-  if (r === 'client') return { label: 'Client', color: '#F59E0B', bg: '#FFF8E6' };
-  if (r !== 'creator') return { label: 'Admin', color: '#1340FF', bg: '#EBF0FF' };
+  if (r === 'system') return { label: 'System', color: '#636366', bg: '#F2F2F4' };
+  if (r === 'client') return { label: 'Client', color: '#636366', bg: '#F2F2F4' };
+  if (r !== 'creator') return { label: 'Admin', color: '#636366', bg: '#F2F2F4' };
   return null;
 }

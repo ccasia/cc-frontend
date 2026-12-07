@@ -9,8 +9,8 @@ import Iconify from 'src/components/iconify';
 
 import { renderActionParts } from './campaign-log-render-utils';
 
-const VALUE_SX = { fontSize: 13, fontWeight: 600, color: '#221F20' };
-const MUTED_SX = { fontSize: 12, color: '#8E8E93' };
+const VALUE_SX = { fontSize: 13, fontWeight: 500, color: '#221F20' };
+const MUTED_SX = { fontSize: 12, color: '#6E6E73' };
 const CHIP_SX = { px: 0.75, py: '2px', borderRadius: 0.75, fontSize: 10, fontWeight: 700, lineHeight: 1.3 };
 const REFERENCE_PATTERN = /\b(INV-\d+|RB-[A-Z0-9]{4}-\d+)\b/g;
 
@@ -33,7 +33,7 @@ function buildDetailRows({ log, photoMap, badge, meta }) {
           <Avatar
             src={photoMap?.get(log.performedBy)}
             alt={log.performedBy}
-            sx={{ width: 20, height: 20, fontSize: 9, fontWeight: 700 }}
+            sx={{ width: 20, height: 20, fontSize: 9, fontWeight: 700, bgcolor: '#E5E5EA', color: '#636366' }}
           >
             {log.performedBy?.charAt(0)?.toUpperCase()}
           </Avatar>
@@ -61,11 +61,10 @@ function buildDetailRows({ log, photoMap, badge, meta }) {
             py: '2px',
             borderRadius: 0.75,
             bgcolor: meta.bg,
-            color: meta.color,
           }}
         >
-          <Iconify icon={meta.icon} width={13} />
-          <Typography sx={{ fontSize: 12, fontWeight: 600, color: 'inherit' }}>{log.category}</Typography>
+          <Iconify icon={meta.icon} width={13} sx={{ color: meta.color }} />
+          <Typography sx={{ fontSize: 12, fontWeight: 500, color: '#221F20' }}>{log.category}</Typography>
         </Box>
       ),
     },
@@ -138,7 +137,7 @@ DetailRow.propTypes = {
 // Relative time for the card header, e.g. "19 minutes ago"
 export function LogAge({ createdAt }) {
   return (
-    <Typography sx={{ fontSize: 11, fontWeight: 600, color: '#1340FF', opacity: 0.7 }}>
+    <Typography sx={{ fontSize: 11, fontWeight: 500, color: '#636366' }}>
       {dayjs(createdAt).fromNow()}
     </Typography>
   );
