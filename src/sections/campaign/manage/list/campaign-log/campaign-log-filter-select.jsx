@@ -6,6 +6,7 @@ import Avatar from '@mui/material/Avatar';
 import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
+import ListSubheader from '@mui/material/ListSubheader';
 import InputAdornment from '@mui/material/InputAdornment';
 
 import Iconify from 'src/components/iconify';
@@ -88,8 +89,59 @@ PersonAvatar.propTypes = {
   size: PropTypes.number,
 };
 
-// Shared shell for the log filters: compact menu, blue outline when a filter is on
-export default function FilterSelect({ value, onChange, allLabel, allCount, renderValue, minWidth = 170, children }) {
+// Sticky search row at the top of a menu. Select ignores clicks on a ListSubheader, and keys
+// stop here so the menu's type-to-jump doesn't steal them (Escape still closes the menu).
+function MenuSearch({ value, onChange, placeholder }) {
+  return (
+    <ListSubheader sx={{ px: 0.5, pt: 0.5, pb: 0.75, lineHeight: 'normal', bgcolor: '#FFFFFF' }}>
+      <TextField
+        autoFocus
+        fullWidth
+        size="small"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => e.key !== 'Escape' && e.stopPropagation()}
+        InputProps={{
+          startAdornment: (
+            <InputAdornment position="start">
+              <Iconify icon="eva:search-fill" width={16} sx={{ color: '#8E8E93' }} />
+            </InputAdornment>
+          ),
+        }}
+        sx={{
+          '& .MuiOutlinedInput-root': { height: 34, fontSize: 13, borderRadius: 1, bgcolor: '#F7F7F8' },
+          '& .MuiOutlinedInput-notchedOutline': { borderColor: '#E7E7E9' },
+        }}
+      />
+    </ListSubheader>
+  );
+}
+
+MenuSearch.propTypes = {
+  value: PropTypes.string,
+  onChange: PropTypes.func.isRequired,
+  placeholder: PropTypes.string,
+};
+
+export function NoMatches() {
+  return <Box sx={{ ...ITEM_SX, display: 'flex', alignItems: 'center', color: '#8E8E93' }}>No matches</Box>;
+}
+
+// Shared shell for the log filters: compact menu, blue outline when a filter is on.
+// Pass onSearchChange to get a search box on top; it clears whenever the menu closes.
+export default function FilterSelect({
+  value,
+  onChange,
+  allLabel,
+  allCount,
+  renderValue,
+  minWidth = 170,
+  search,
+  onSearchChange,
+  searchPlaceholder = 'Search',
+  children,
+}) {
   const fieldRef = useRef(null);
   const [menuWidth, setMenuWidth] = useState();
 
@@ -142,7 +194,9 @@ export default function FilterSelect({ value, onChange, allLabel, allCount, rend
         displayEmpty: true,
         renderValue: (val) => (val ? renderValue(val) : allLabel),
         onOpen: () => setMenuWidth(fieldRef.current?.offsetWidth),
+        onClose: () => onSearchChange?.(''),
         MenuProps: {
+          autoFocus: !onSearchChange,
           PaperProps: {
             style: { width: menuWidth },
             sx: { maxHeight: 440, px: 0.5, '& .MuiMenu-list': { py: 0.5 } },
@@ -150,6 +204,7 @@ export default function FilterSelect({ value, onChange, allLabel, allCount, rend
         },
       }}
     >
+      {onSearchChange && <MenuSearch value={search} onChange={onSearchChange} placeholder={searchPlaceholder} />}
       <MenuItem value="" sx={HEADER_SX}>
         {allLabel}
         {allCount != null && (
@@ -170,5 +225,8 @@ FilterSelect.propTypes = {
   allCount: PropTypes.number,
   renderValue: PropTypes.func.isRequired,
   minWidth: PropTypes.number,
+  search: PropTypes.string,
+  onSearchChange: PropTypes.func,
+  searchPlaceholder: PropTypes.string,
   children: PropTypes.node,
 };
