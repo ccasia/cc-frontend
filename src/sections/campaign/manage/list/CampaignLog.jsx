@@ -1,11 +1,10 @@
 import useSWR from 'swr';
 import PropTypes from 'prop-types';
-import { useMemo, useState, useCallback } from 'react';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 import Avatar from '@mui/material/Avatar';
 import Dialog from '@mui/material/Dialog';
-import MenuItem from '@mui/material/MenuItem';
 import TextField from '@mui/material/TextField';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
@@ -18,14 +17,17 @@ import { fetcher } from 'src/utils/axios';
 
 import Iconify from 'src/components/iconify';
 
+import CampaignLogTabs from './campaign-log/campaign-log-tabs';
 import CampaignLogTimeline from './campaign-log/campaign-log-timeline';
 import CampaignLogEmptyState from './campaign-log/campaign-log-empty-state';
 import CampaignLogDetailPanel from './campaign-log/campaign-log-detail-panel';
 import { extractInvoiceInfo } from './campaign-log/campaign-log-detail-utils';
+import CampaignLogActionFilter from './campaign-log/campaign-log-action-filter';
+import CampaignLogPersonFilter from './campaign-log/campaign-log-person-filter';
+import { buildActionGroups, matchesActionFilter } from './campaign-log/campaign-log-action-groups';
 import {
   classifyLog,
   getTabCounts,
-  getCategoryMeta,
   deduplicateLogs,
   filterLogsByTab,
   formatLogMessage,
@@ -33,16 +35,10 @@ import {
   filterLogsBySearch,
 } from './campaign-log/campaign-log-utils';
 
-// ---------------------------------------------------------------------------
-
-const TABS = [
-  { value: 'all', label: 'All' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'creator', label: 'Creator' },
-  { value: 'client', label: 'Client' },
-  { value: 'invoice', label: 'Invoice' },
-  { value: 'logistics', label: 'Logistics' },
-];
+// Header shrinks once the list scrolls; the gap between the two points stops it flickering
+const COMPACT_AT = 40;
+const EXPAND_AT = 8;
+const EASE = '200ms cubic-bezier(0.23, 1, 0.32, 1)';
 
 // ---------------------------------------------------------------------------
 
@@ -115,27 +111,37 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
     return deduplicateLogs(logs);
   }, [campaign?.campaignLogs]);
 
-  // Apply all non-tab filters first (search, creator, admin, action)
-  const baseFilteredLogs = useMemo(() => {
-    let result = filterLogsBySearch(classifiedLogs, searchQuery, creatorFilter);
-    if (actionFilter) {
-      result = result.filter((log) => log.category === actionFilter);
-    }
-    if (adminFilter) {
-      result = result.filter((log) => log.performedBy === adminFilter);
-    }
-    return result;
-  }, [classifiedLogs, searchQuery, creatorFilter, actionFilter, adminFilter]);
+  const actionGroups = useMemo(
+    () => buildActionGroups(classifiedLogs.map((log) => log.category)),
+    [classifiedLogs]
+  );
+
+  // Search, creator and admin filters; the action filter goes on top so its counts can skip it
+  const searchedLogs = useMemo(() => {
+    const result = filterLogsBySearch(classifiedLogs, searchQuery, creatorFilter);
+    return adminFilter ? result.filter((log) => log.performedBy === adminFilter) : result;
+  }, [classifiedLogs, searchQuery, creatorFilter, adminFilter]);
+
+  const baseFilteredLogs = useMemo(
+    () =>
+      actionFilter
+        ? searchedLogs.filter((log) => matchesActionFilter(log.category, actionFilter, actionGroups))
+        : searchedLogs,
+    [searchedLogs, actionFilter, actionGroups]
+  );
+
+  // Logs per action for the Actions menu: every other filter applies, the action filter itself doesn't
+  const actionCounts = useMemo(
+    () =>
+      filterLogsByTab(searchedLogs, currentTab).reduce((counts, log) => {
+        counts[log.category] = (counts[log.category] || 0) + 1;
+        return counts;
+      }, {}),
+    [searchedLogs, currentTab]
+  );
 
   // Tab counts reflect active filters
   const tabCounts = useMemo(() => getTabCounts(baseFilteredLogs), [baseFilteredLogs]);
-
-  // Build unique category list for the action filter dropdown
-  const categoryList = useMemo(() => {
-    const cats = new Set();
-    classifiedLogs.forEach((log) => cats.add(log.category));
-    return Array.from(cats).sort();
-  }, [classifiedLogs]);
 
   // Build unique admin list for the admin filter dropdown
   const adminList = useMemo(() => {
@@ -172,6 +178,16 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 30000 }
   );
+
+  const [compact, setCompact] = useState(false);
+  const handleListScroll = useCallback(({ scrollOffset }) => {
+    setCompact((prev) => (prev ? scrollOffset > EXPAND_AT : scrollOffset > COMPACT_AT));
+  }, []);
+
+  // Empty results swap the list out, so nothing is scrolled
+  useEffect(() => {
+    if (!filteredLogs.length) setCompact(false);
+  }, [filteredLogs.length]);
 
   const handleTabChange = useCallback((v) => {
     setCurrentTab(v);
@@ -211,11 +227,12 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
           bgcolor: '#F4F4F4',
           borderRadius: 2,
           overflow: 'hidden',
+          height: 'min(calc(70vh + 200px), calc(100% - 64px))',
         },
       }}
     >
       {/* ---- Header ---- */}
-      <Box sx={{ px: 3, pt: 3, pb: 0, position: 'relative' }}>
+      <Box sx={{ px: 3, pt: compact ? 2 : 3, pb: 0, position: 'relative', flexShrink: 0, transition: `padding ${EASE}` }}>
         <IconButton
           onClick={onClose}
           sx={{ position: 'absolute', right: 12, top: 12, color: '#636366' }}
@@ -223,15 +240,16 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
           <Iconify icon="eva:close-fill" width={22} />
         </IconButton>
 
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2.5 }}>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: compact ? 1.5 : 2, mb: compact ? 1.5 : 2.5, transition: `margin ${EASE}` }}>
           {campaignImage ? (
             <Box
               component="img"
               src={campaignImage}
               alt={campaign?.name || 'Campaign'}
               sx={{
-                width: 56,
-                height: 56,
+                width: compact ? 36 : 56,
+                height: compact ? 36 : 56,
+                transition: `width ${EASE}, height ${EASE}`,
                 borderRadius: 1.5,
                 objectFit: 'cover',
                 flexShrink: 0,
@@ -240,8 +258,9 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
           ) : (
             <Avatar
               sx={{
-                width: 56,
-                height: 56,
+                width: compact ? 36 : 56,
+                height: compact ? 36 : 56,
+                transition: `width ${EASE}, height ${EASE}`,
                 bgcolor: '#e7e7e7',
                 color: '#636366',
                 fontWeight: 700,
@@ -258,8 +277,9 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
             <Typography
               sx={{
                 fontFamily: 'fontSecondaryFamily',
-                fontSize: 40,
+                fontSize: compact ? 26 : 40,
                 fontWeight: 400,
+                transition: `font-size ${EASE}`,
                 lineHeight: 1.1,
                 color: '#221F20',
               }}
@@ -267,63 +287,37 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
               Activity Log
             </Typography>
             {campaign?.name && (
-              <Typography variant="body1" sx={{ color: '#636366', mt: 0.25 }} noWrap>
+              <Typography
+                variant="body1"
+                noWrap
+                sx={{
+                  color: '#636366',
+                  mt: compact ? 0 : 0.25,
+                  maxHeight: compact ? 0 : 24,
+                  opacity: compact ? 0 : 1,
+                  transition: `max-height ${EASE}, opacity ${EASE}, margin ${EASE}`,
+                }}
+              >
                 {campaign.name}
               </Typography>
             )}
           </Box>
         </Box>
 
-        {/* ---- Pill Tabs ---- */}
-        <Box sx={{ display: 'flex', gap: 0.75, mb: 2 }}>
-          {TABS.map((tab) => {
-            const isActive = currentTab === tab.value;
-            const count = tabCounts[tab.value];
-            return (
-              <Box
-                key={tab.value}
-                component="button"
-                onClick={() => handleTabChange(tab.value)}
-                sx={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 0.5,
-                  px: 1.5,
-                  py: 0.5,
-                  border: '1px solid',
-                  borderColor: isActive ? '#1340FF' : '#e7e7e7',
-                  borderRadius: 100,
-                  bgcolor: isActive ? '#EBF0FF' : 'transparent',
-                  color: isActive ? '#1340FF' : '#636366',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  outline: 'none',
-                  transition: 'all 0.15s',
-                  '&:hover': {
-                    borderColor: isActive ? '#1340FF' : '#c7c7cc',
-                    bgcolor: isActive ? '#EBF0FF' : '#F9FAFB',
-                  },
-                }}
-              >
-                {tab.label}
-                <Box
-                  component="span"
-                  sx={{
-                    fontSize: 11,
-                    fontWeight: 700,
-                    color: isActive ? '#1340FF' : '#8e8e93',
-                  }}
-                >
-                  {count}
-                </Box>
-              </Box>
-            );
-          })}
-        </Box>
+        {/* ---- Tabs ---- */}
+        <CampaignLogTabs value={currentTab} counts={tabCounts} onChange={handleTabChange} />
 
         {/* ---- Search & Filters ---- */}
-        <Box sx={{ display: 'flex', gap: 1.5, mb: 2 }}>
+        <Box
+          sx={{
+            display: 'flex',
+            gap: 1.5,
+            mb: compact ? 1.5 : 2,
+            transition: `margin ${EASE}`,
+            '& .MuiInputBase-root': { height: compact ? 34 : 40, transition: `height ${EASE}` },
+            '& .MuiInputBase-input, & .MuiSelect-select': { py: compact ? '5.5px' : '8.5px' },
+          }}
+        >
           <TextField
             fullWidth
             size="small"
@@ -356,131 +350,35 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
           />
 
           {/* Action filter */}
-          <TextField
-            select
-            size="small"
+          <CampaignLogActionFilter
             value={actionFilter}
+            groups={actionGroups}
+            counts={actionCounts}
             onChange={handleActionFilterChange}
-            sx={{
-              minWidth: 180,
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 1.5,
-                bgcolor: '#FFFFFF',
-                ...(actionFilter && { '& .MuiOutlinedInput-notchedOutline': { borderColor: '#1340FF' } }),
-              },
-            }}
-            SelectProps={{
-              displayEmpty: true,
-              renderValue: (val) => {
-                if (!val) return 'All Actions';
-                const m = getCategoryMeta(val);
-                return (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Iconify icon={m.icon} width={16} sx={{ color: m.color, flexShrink: 0 }} />
-                    <span>{val}</span>
-                  </Box>
-                );
-              },
-            }}
-          >
-            <MenuItem value="">All Actions</MenuItem>
-            {categoryList.map((cat) => {
-              const meta = getCategoryMeta(cat);
-              return (
-                <MenuItem key={cat} value={cat} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Iconify icon={meta.icon} width={18} sx={{ color: meta.color, flexShrink: 0 }} />
-                  {cat}
-                </MenuItem>
-              );
-            })}
-          </TextField>
+          />
 
           {/* Admin filter */}
-          <TextField
-            select
-            size="small"
+          <CampaignLogPersonFilter
             value={adminFilter}
             onChange={handleAdminFilterChange}
-            sx={{
-              minWidth: 170,
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 1.5,
-                bgcolor: '#FFFFFF',
-                ...(adminFilter && { '& .MuiOutlinedInput-notchedOutline': { borderColor: '#1340FF' } }),
-              },
-            }}
-            SelectProps={{
-              displayEmpty: true,
-              renderValue: (val) => {
-                if (!val) return 'All Admins';
-                const photo = photoMap.get(val);
-                return (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Avatar src={photo} alt={val} sx={{ width: 20, height: 20, fontSize: 10, fontWeight: 700 }}>
-                      {val.charAt(0).toUpperCase()}
-                    </Avatar>
-                    <span>{val}</span>
-                  </Box>
-                );
-              },
-            }}
-          >
-            <MenuItem value="">All Admins</MenuItem>
-            {adminList.map((name) => (
-              <MenuItem key={name} value={name} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Avatar src={photoMap.get(name)} alt={name} sx={{ width: 22, height: 22, fontSize: 11, fontWeight: 700 }}>
-                  {name.charAt(0).toUpperCase()}
-                </Avatar>
-                {name}
-              </MenuItem>
-            ))}
-          </TextField>
+            allLabel="All Admins"
+            people={adminList}
+            photoMap={photoMap}
+          />
 
           {/* Creator filter */}
-          <TextField
-            select
-            size="small"
+          <CampaignLogPersonFilter
             value={creatorFilter}
             onChange={handleCreatorFilterChange}
-            sx={{
-              minWidth: 170,
-              '& .MuiOutlinedInput-root': {
-                borderRadius: 1.5,
-                bgcolor: '#FFFFFF',
-                ...(creatorFilter && { '& .MuiOutlinedInput-notchedOutline': { borderColor: '#1340FF' } }),
-              },
-            }}
-            SelectProps={{
-              displayEmpty: true,
-              renderValue: (val) => {
-                if (!val) return 'All Creators';
-                const photo = photoMap.get(val);
-                return (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                    <Avatar src={photo} alt={val} sx={{ width: 20, height: 20, fontSize: 10, fontWeight: 700 }}>
-                      {val.charAt(0).toUpperCase()}
-                    </Avatar>
-                    <span>{val}</span>
-                  </Box>
-                );
-              },
-            }}
-          >
-            <MenuItem value="">All Creators</MenuItem>
-            {creatorList.map((name) => (
-              <MenuItem key={name} value={name} sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Avatar src={photoMap.get(name)} alt={name} sx={{ width: 22, height: 22, fontSize: 11, fontWeight: 700 }}>
-                  {name.charAt(0).toUpperCase()}
-                </Avatar>
-                {name}
-              </MenuItem>
-            ))}
-          </TextField>
+            allLabel="All Creators"
+            people={creatorList}
+            photoMap={photoMap}
+          />
         </Box>
       </Box>
 
       {/* ---- Content: 70/30 split ---- */}
-      <DialogContent sx={{ p: 0, height: '70vh', display: 'flex' }}>
+      <DialogContent sx={{ p: 0, flex: 1, minHeight: 0, display: 'flex' }}>
         {/* Left panel — 70% */}
         <Box sx={{ width: '70%', height: '100%', borderRight: '1px solid #E7E7E7' }}>
           {filteredLogs.length > 0 ? (
@@ -489,6 +387,7 @@ export const CampaignLog = ({ open, campaign, onClose }) => {
               photoMap={photoMap}
               selectedLogId={selectedLogId}
               onSelectLog={setSelectedLogId}
+              onScroll={handleListScroll}
             />
           ) : (
             <CampaignLogEmptyState tab={currentTab} query={searchQuery || creatorFilter || actionFilter} />
