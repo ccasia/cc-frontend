@@ -74,11 +74,19 @@ const RULES = [
   { test: (m) => /requested changes on .+?('s|'s) (first draft|final draft)/i.test(m), category: 'Changes Requested', groups: ['admin'] },
 
   // Posting link approval/rejection
-  { test: (m) => m.includes('approved') && m.includes('posting link'), category: 'Draft Approved', groups: ['admin'] },
+  { test: (m) => m.includes('approved') && m.includes('posting link'), category: 'Posting Approved', groups: ['admin'] },
   { test: (m) => m.includes('requested changes') && m.includes('posting link'), category: 'Changes Requested', groups: ['admin'] },
 
   // V4 draft rejection
   { test: (m) => m.includes('draft rejected by'), category: 'Draft Rejected', groups: ['admin'] },
+
+  // Receipts / reimbursements
+  { test: (m) => /^receipt (?:no longer )?required for /.test(m), category: 'Receipt Required', groups: ['admin', 'invoice'] },
+  { test: (m) => / (?:submitted \d+ receipts?|resubmitted receipt rb-)/.test(m), category: 'Receipt Submitted', groups: ['creator', 'invoice'] },
+  { test: (m) => /^reimbursement rb-\S+ for .+ was approved/.test(m), category: 'Receipt Approved', groups: ['admin', 'invoice'] },
+  { test: (m) => /^reimbursement rb-\S+ for .+ was rejected/.test(m), category: 'Receipt Rejected', groups: ['admin', 'invoice'] },
+  { test: (m) => /^reimbursement rb-\S+ for .+ was removed/.test(m), category: 'Receipt Removed', groups: ['creator', 'invoice'] },
+  { test: (m) => /^draft invoice \S+ for .+ was removed/.test(m), category: 'Invoice Removed', groups: ['admin', 'invoice'] },
 
   // Invoice details updated (field changes like due date, bank info, etc.)
   { test: (m) => m.includes('invoice details updated'), category: 'Invoice Details Updated', groups: ['admin', 'invoice'] },
@@ -188,6 +196,13 @@ const CATEGORY_META = {
   'Draft Approved':   { color: '#22C55E', bg: '#E8FAF0', icon: 'solar:check-circle-bold' },
   'Changes Requested': { color: '#FFAB00', bg: '#FFF8E6', icon: 'solar:refresh-circle-bold' },
   'Draft Rejected':   { color: '#FF5630', bg: '#FFEEEB', icon: 'solar:close-circle-bold' },
+  'Posting Approved': { color: '#22C55E', bg: '#E8FAF0', icon: 'solar:link-circle-bold' },
+  'Receipt Required': { color: '#1340FF', bg: '#EBF0FF', icon: 'solar:document-medicine-bold' },
+  'Receipt Submitted': { color: '#00B8D9', bg: '#E6F9FD', icon: 'solar:upload-square-bold' },
+  'Receipt Approved': { color: '#22C55E', bg: '#E8FAF0', icon: 'solar:check-circle-bold' },
+  'Receipt Rejected': { color: '#FF5630', bg: '#FFEEEB', icon: 'solar:close-circle-bold' },
+  'Receipt Removed':  { color: '#8E8E93', bg: '#F4F4F5', icon: 'solar:trash-bin-minimalistic-bold' },
+  'Invoice Removed':  { color: '#8E8E93', bg: '#F4F4F5', icon: 'solar:bill-cross-bold' },
   'Amount Changed':   { color: '#FFAB00', bg: '#FFF8E6', icon: 'solar:tag-price-bold' },
   Invoice:            { color: '#8E33FF', bg: '#F3E8FF', icon: 'solar:bill-list-bold' },
   'Invoice Details Updated': { color: '#FFAB00', bg: '#FFF8E6', icon: 'solar:pen-bold' },
@@ -227,10 +242,69 @@ function qn(raw) {
 // [action:KEY] renders as a miniature colored chip in the timeline
 function a(key) { return `[action:${key}]`; }
 
+// Receipt → invoice trail. Returns { action, summary } so both formatters stay in sync.
+function formatInvoiceTrail(msg, p, isSystem) {
+  let m;
+  const agreement = (label) => (label ? ` (${label})` : '');
+
+  m = msg.match(/^Receipt (no longer )?required for (.+?)(?: \((Agreement \d+)\))?$/i);
+  if (m) {
+    const verb = m[1] ? 'no longer requires' : 'requires';
+    return {
+      action: `${p} ${m[1] ? 'turned off' : 'turned on'} receipts for ${qn(m[2])}${agreement(m[3])}`,
+      summary: `${qn(m[2])} ${verb} receipts${agreement(m[3])}`,
+    };
+  }
+
+  m = msg.match(/^(.+?) submitted (\d+) (receipts?)(?: \((Agreement \d+)\))?$/i);
+  if (m) {
+    const text = `${qn(m[1])} submitted ${m[2]} ${m[3]}${agreement(m[4])}`;
+    return { action: text, summary: text };
+  }
+
+  m = msg.match(/^(.+?) resubmitted receipt (RB-\S+)(?: \((Agreement \d+)\))?$/i);
+  if (m) {
+    const text = `${qn(m[1])} resubmitted receipt ${m[2]}${agreement(m[3])}`;
+    return { action: text, summary: text };
+  }
+
+  m = msg.match(/^Reimbursement (RB-\S+) for (.+?) was (approved|rejected)$/i);
+  if (m) {
+    const base = `Receipt ${m[1]} for ${qn(m[2])} has been ${a(m[3].toLowerCase())}`;
+    return { action: `${base} by ${p}`, summary: base };
+  }
+
+  m = msg.match(/^Reimbursement (RB-\S+) for (.+?) was removed by the creator/i);
+  if (m) {
+    const text = `${qn(m[2])} removed receipt ${m[1]}`;
+    return { action: text, summary: text };
+  }
+
+  m = msg.match(/^Draft invoice (\S+) for (.+?) was removed/i);
+  if (m) {
+    const text = `Draft invoice ${m[1]} for ${qn(m[2])} has been ${a('removed')} until receipts are approved`;
+    return { action: text, summary: text };
+  }
+
+  m = msg.match(/(Reimbursement )?Invoice\s+([\w-]+)\s+for\s+(.+?)\s+was generated(?: \(related to ([\w-]+)\))?/i);
+  if (m) {
+    const label = `${m[1] ? 'reimbursement invoice' : 'invoice'} ${m[2]}`;
+    const related = m[4] ? ` (related to ${m[4]})` : '';
+    const summary = `${label.charAt(0).toUpperCase()}${label.slice(1)} for ${qn(m[3])} has been ${a('generated')}${related}`;
+    return { action: isSystem ? summary : `${p} generated ${label} for ${qn(m[3])}${related}`, summary };
+  }
+
+  return null;
+}
+
 // performer = the admin/client name who performed the action (from log.admin.name)
-export function formatLogMessage(msg, performer) {
+// isSystem = no person performed it (e.g. an invoice generated automatically)
+export function formatLogMessage(msg, performer, { isSystem = false } = {}) {
   const p = performer ? `"${performer.replace(/^"|"$/g, '')}"` : '';
   let m;
+
+  const trail = formatInvoiceTrail(msg, p, isSystem);
+  if (trail) return trail.action;
 
   // Outreach: "Outreach status for X updated to STATUS by Y"
   m = msg.match(/Outreach status for (.+?) updated to (\w+)/i);
@@ -316,10 +390,8 @@ export function formatLogMessage(msg, performer) {
   m = msg.match(/(.+?) submitted [Pp]osting [Ll]ink/i);
   if (m) return `${qn(m[1])} submitted posting link`;
 
-  // Invoice — preserve invoice number when available
-  m = msg.match(/Invoice\s+([\w-]+)\s+for\s+(.+?)\s+was generated/i);
-  if (m) return `${p} generated invoice ${m[1]} for ${qn(m[2])}`;
-  if (/invoice.*was generated/i.test(msg)) return `${p} generated an invoice`;
+  // Invoice — generated without an invoice number
+  if (/invoice.*was generated/i.test(msg)) return isSystem ? `An invoice has been ${a('generated')}` : `${p} generated an invoice`;
 
   m = msg.match(/Deleted invoice\s+([\w-]+)\s+for\s+(?:creator\s+)?(.+)$/i);
   if (m) return `${p} deleted invoice ${m[1]} for ${qn(m[2])}`;
@@ -479,6 +551,9 @@ export function formatLogMessage(msg, performer) {
 export function formatLogSummary(msg, performer) {
   let m;
 
+  const trail = formatInvoiceTrail(msg, '', false);
+  if (trail) return trail.summary;
+
   // Outreach
   m = msg.match(/Outreach status for (.+?) updated to (\w+)/i);
   if (m) return `${qn(m[1])}'s outreach updated to [outreach:${m[2].toUpperCase()}]`;
@@ -565,9 +640,7 @@ export function formatLogSummary(msg, performer) {
   m = msg.match(/(.+?) submitted [Pp]osting [Ll]ink/i);
   if (m) return `${qn(m[1])} submitted posting link`;
 
-  // Invoice generated
-  m = msg.match(/Invoice\s+([\w-]+)\s+for\s+(.+?)\s+was generated/i);
-  if (m) return `Invoice ${m[1]} generated for ${qn(m[2])}`;
+  // Invoice generated without an invoice number
   if (/invoice.*was generated/i.test(msg)) return `Invoice generated`;
 
   // Invoice deleted

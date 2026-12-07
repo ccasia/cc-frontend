@@ -125,7 +125,7 @@ export const CampaignLog = ({ open, campaign: campaignProp, onClose }) => {
           id: log.id,
           createdAt: log.createdAt,
           action: log.message,
-          formattedAction: formatLogMessage(log.message, performedBy),
+          formattedAction: formatLogMessage(log.message, performedBy, { isSystem: !log.admin }),
           formattedSummary: formatLogSummary(log.message, performedBy),
           metadata: log.metadata || null,
           performedBy,

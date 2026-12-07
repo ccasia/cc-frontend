@@ -16,9 +16,12 @@ import Iconify from 'src/components/iconify';
 
 import InvoicePDF from 'src/sections/invoice/invoice-pdf';
 
+import DetailCard from './campaign-log-detail-card';
+import LogMetaRows, { LogAge } from './campaign-log-meta-rows';
 import { renderActionParts } from './campaign-log-render-utils';
+import DetailReceiptSection from './campaign-log-receipt-section';
 import { formatLogTime, getCategoryMeta, getPerformerBadge } from './campaign-log-utils';
-import { extractLogContext, extractCreatorNameFromLog } from './campaign-log-detail-utils';
+import { extractLogContext, RECEIPT_LOG_CATEGORIES, extractCreatorNameFromLog } from './campaign-log-detail-utils';
 
 // ---------------------------------------------------------------------------
 // Extract creator name from formatted action by parsing quoted names
@@ -231,57 +234,6 @@ JourneyDropdown.propTypes = {
   journey: PropTypes.array.isRequired,
   selectedId: PropTypes.string,
   photoMap: PropTypes.instanceOf(Map),
-};
-
-// ---------------------------------------------------------------------------
-// DetailCard — for invoice / campaign / amount context
-// ---------------------------------------------------------------------------
-
-function DetailCard({ icon, iconColor, headerBg, label, children }) {
-  return (
-    <Box
-      sx={{
-        bgcolor: '#FFFFFF',
-        borderRadius: 1.5,
-        border: '1px solid #F0F0F0',
-        overflow: 'hidden',
-        mb: 1,
-      }}
-    >
-      <Box
-        sx={{
-          bgcolor: headerBg || '#F4F4F5',
-          px: 1.5,
-          py: 0.5,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 0.625,
-        }}
-      >
-        <Iconify icon={icon} width={13} sx={{ color: iconColor || '#8e8e93' }} />
-        <Typography
-          sx={{
-            fontSize: 11,
-            fontWeight: 700,
-            color: iconColor || '#8e8e93',
-            textTransform: 'uppercase',
-            letterSpacing: 0.3,
-          }}
-        >
-          {label}
-        </Typography>
-      </Box>
-      <Box sx={{ px: 1.5, py: 1.25 }}>{children}</Box>
-    </Box>
-  );
-}
-
-DetailCard.propTypes = {
-  icon: PropTypes.string.isRequired,
-  iconColor: PropTypes.string,
-  headerBg: PropTypes.string,
-  label: PropTypes.string.isRequired,
-  children: PropTypes.node,
 };
 
 // ---------------------------------------------------------------------------
@@ -1093,102 +1045,62 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
   const journey = useCreatorJourney(log, allLogs, creatorName);
   const creatorPhoto = creatorName ? (photoMap?.get(creatorName) || context.creator?.photoURL) : null;
 
-  const hasDetailCards = context.campaignInfo || context.editSection || context.changes?.length > 0 || context.invoice || context.amountChange || context.isLogistics;
+  const isReceiptLog = RECEIPT_LOG_CATEGORIES.has(log.category);
+  const hasDetailCards = context.campaignInfo || context.editSection || context.changes?.length > 0 || context.invoice || context.amountChange || context.isLogistics || isReceiptLog;
 
   return (
-    <Box sx={{ height: '100%', overflow: 'auto' }}>
+    <Box sx={{ height: '100%', overflow: 'auto', pb: 1 }}>
       {/* ── Event card ── */}
       <Box sx={{ mx: 2, mt: 2, mb: 1 }}>
-        <DetailCard icon="solar:clipboard-text-bold" iconColor="#1340FF" headerBg="#EBF0FF" label="Log">
-          {/* Action text — hero section */}
-          <Box sx={{ mb: 1 }}>
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                gap: '5px',
-                fontSize: 15,
-                fontWeight: 500,
-                color: '#221F20',
-                lineHeight: 1.8,
-                mb: 0.5,
-              }}
-            >
-              {renderActionParts(log.formattedSummary, photoMap, 28)}
-            </Box>
-
-            <Typography sx={{ fontSize: 12, color: '#8e8e93' }}>
-              {formatLogTime(log.createdAt, { detailed: true })}
-            </Typography>
-          </Box>
-
-          {/* Divider */}
-          <Box sx={{ borderTop: '1px solid #F0F0F0', mx: -1.5 }} />
-
-          {/* Performed By row */}
-          <Box sx={{ py: 0.75, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#8e8e93', flexShrink: 0 }}>
-              Performed By
-            </Typography>
-            <Avatar
-              src={photoMap?.get(log.performedBy)}
-              alt={log.performedBy}
-              sx={{ width: 20, height: 20, fontSize: 9, fontWeight: 700, ml: 0.25 }}
-            >
-              {log.performedBy?.charAt(0)?.toUpperCase()}
-            </Avatar>
-            <Typography sx={{ fontSize: 12, fontWeight: 600, color: '#221F20' }} noWrap>
-              {log.performedBy}
-            </Typography>
-            {badge && (
-              <Box
-                component="span"
-                sx={{
-                  px: 0.5,
-                  py: '1px',
-                  borderRadius: 0.5,
-                  bgcolor: badge.bg,
-                  color: badge.color,
-                  fontSize: 9,
-                  fontWeight: 700,
-                  lineHeight: 1.3,
-                  flexShrink: 0,
-                }}
-              >
-                {badge.label}
-              </Box>
-            )}
-          </Box>
-
-          {/* Divider */}
-          <Box sx={{ borderTop: '1px solid #F0F0F0', mx: -1.5 }} />
-
-          {/* Action row */}
-          <Box sx={{ pt: 0.75, display: 'flex', alignItems: 'center', gap: 0.5 }}>
-            <Typography sx={{ fontSize: 11, fontWeight: 700, color: '#8e8e93', flexShrink: 0 }}>
-              Action
-            </Typography>
-            <Box
-              sx={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                px: 0.625,
-                py: '2px',
-                borderRadius: 0.5,
-                bgcolor: meta.bg,
-                ml: 0.25,
-              }}
-            >
-              <Iconify icon={meta.icon} width={13} sx={{ color: meta.color }} />
-              <Typography sx={{ fontSize: 11, fontWeight: 600, color: meta.color }}>
-                {log.category}
-              </Typography>
-            </Box>
-          </Box>
+        <DetailCard icon="solar:clipboard-text-bold" iconColor="#1340FF" headerBg="#EBF0FF"
+          label="Log details"
+          action={<LogAge createdAt={log.createdAt} />}
+        >
+          <LogMetaRows
+            log={log}
+            photoMap={photoMap}
+            badge={badge}
+            meta={meta}
+          />
         </DetailCard>
       </Box>
+
+      {/* ── Detail cards ── */}
+      {hasDetailCards && (
+        <Box sx={{ px: 2 }}>
+          {context.campaignInfo && (
+            <DetailCampaignSection info={context.campaignInfo} />
+          )}
+
+          {context.changes?.length > 0 && (
+            <DetailChangesSection changes={context.changes} sectionName={context.editSection} />
+          )}
+
+          {!(context.changes?.length > 0) && context.editSection && (
+            <DetailCard icon="solar:pen-bold" iconColor="#1340FF" headerBg="#EBF0FF" label="Section Edited">
+              <Typography sx={{ fontSize: 13, color: '#221F20', fontWeight: 500 }}>
+                {context.editSection}
+              </Typography>
+            </DetailCard>
+          )}
+
+          {context.invoice && (
+            <DetailInvoiceSection invoice={context.invoice} invoices={invoices} invoicesLoading={invoicesLoading} />
+          )}
+
+          {isReceiptLog && (
+            <DetailReceiptSection log={log} campaignId={campaign?.id} creatorName={creatorName} />
+          )}
+
+          {context.amountChange && (
+            <DetailAmountSection amountChange={context.amountChange} invoices={invoices} invoicesLoading={invoicesLoading} />
+          )}
+
+          {context.isLogistics && (
+            <DetailLogisticsSection logistic={matchedLogistic} isLoading={logisticsLoading && !matchedLogistic} action={context.logisticsAction} rawAction={log.action} metadata={log.metadata} />
+          )}
+        </Box>
+      )}
 
       {/* ── Creators sent for approval (replaces the Timeline for approval sends) ── */}
       {log.metadata?.creatorNames?.length > 0 ? (
@@ -1232,39 +1144,6 @@ export default function CampaignLogDetailContent({ log, allLogs, campaign, photo
             </DetailCard>
           </Box>
         )
-      )}
-
-      {/* ── Detail cards ── */}
-      {hasDetailCards && (
-        <Box sx={{ px: 2, pb: 2 }}>
-          {context.campaignInfo && (
-            <DetailCampaignSection info={context.campaignInfo} />
-          )}
-
-          {context.changes?.length > 0 && (
-            <DetailChangesSection changes={context.changes} sectionName={context.editSection} />
-          )}
-
-          {!(context.changes?.length > 0) && context.editSection && (
-            <DetailCard icon="solar:pen-bold" iconColor="#1340FF" headerBg="#EBF0FF" label="Section Edited">
-              <Typography sx={{ fontSize: 13, color: '#221F20', fontWeight: 500 }}>
-                {context.editSection}
-              </Typography>
-            </DetailCard>
-          )}
-
-          {context.invoice && (
-            <DetailInvoiceSection invoice={context.invoice} invoices={invoices} invoicesLoading={invoicesLoading} />
-          )}
-
-          {context.amountChange && (
-            <DetailAmountSection amountChange={context.amountChange} invoices={invoices} invoicesLoading={invoicesLoading} />
-          )}
-
-          {context.isLogistics && (
-            <DetailLogisticsSection logistic={matchedLogistic} isLoading={logisticsLoading && !matchedLogistic} action={context.logisticsAction} rawAction={log.action} metadata={log.metadata} />
-          )}
-        </Box>
       )}
     </Box>
   );

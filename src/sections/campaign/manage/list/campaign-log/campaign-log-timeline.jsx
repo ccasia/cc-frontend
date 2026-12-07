@@ -12,7 +12,7 @@ import CampaignLogTimelineItem from './campaign-log-timeline-item';
 // ---------------------------------------------------------------------------
 
 const HEADER_HEIGHT = 36;
-const ITEM_HEIGHT = 72; // 64px card + 8px gap
+const ITEM_HEIGHT = 54; // 48px card + 6px gap
 const BOTTOM_SPACER = 24;
 const CONTAINER_HEIGHT_VH = 70; // matches DialogContent height
 

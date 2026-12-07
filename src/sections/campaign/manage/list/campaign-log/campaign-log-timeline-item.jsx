@@ -17,8 +17,8 @@ const CARD_SX = {
   bgcolor: '#FFFFFF',
   borderRadius: 1.5,
   borderLeft: '4px solid',
-  px: 2.5,
-  py: 1.5,
+  px: 2,
+  py: 1,
   cursor: 'pointer',
   transition: 'background-color 0.15s',
 };
@@ -26,14 +26,14 @@ const CARD_SX = {
 const TOP_ROW_SX = { display: 'flex', alignItems: 'center' };
 
 const ICON_CIRCLE_SX = {
-  width: 42,
-  height: 42,
+  width: 32,
+  height: 32,
   borderRadius: '50%',
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
   flexShrink: 0,
-  mr: 1.5,
+  mr: 1.25,
 };
 
 const ACTION_TEXT_BASE_SX = {
@@ -77,7 +77,7 @@ const CampaignLogTimelineItem = memo(({
       <Box sx={TOP_ROW_SX}>
         {/* Category icon */}
         <Box sx={{ ...ICON_CIRCLE_SX, bgcolor: meta.bg }}>
-          <Iconify icon={meta.icon} width={20} sx={{ color: meta.color }} />
+          <Iconify icon={meta.icon} width={16} sx={{ color: meta.color }} />
         </Box>
 
         {/* Action text */}
