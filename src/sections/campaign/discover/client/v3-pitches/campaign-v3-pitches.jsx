@@ -1891,7 +1891,11 @@ export function PlatformCreatorModal({
   // This includes SENT_TO_CLIENT (V4 admin approved), PENDING_REVIEW (applied), APPROVED, etc.
   const pitchUserIds = new Set((pitches || []).filter((p) => p.userId).map((p) => p.userId));
 
-  // Filter options - exclude already shortlisted and already selected in other rows
+  const isInMasterList = (creator) =>
+    shortlistedIds.has(creator?.id) || pitchUserIds.has(creator?.id);
+
+  // Creators already in the master list stay as options so a search finds them,
+  // but they're disabled and labelled. Creators picked in other rows are hidden.
   const getFilteredOptions = (currentRowId) => {
     const selectedInOtherRows = creatorRows
       .filter((row) => row.id !== currentRowId && row.creator)
@@ -1899,7 +1903,6 @@ export function PlatformCreatorModal({
 
     return (data || [])
       .filter((item) => item.status === 'active' && item?.creator?.isFormCompleted)
-      .filter((item) => !shortlistedIds.has(item.id) && !pitchUserIds.has(item.id))
       .filter((item) => !selectedInOtherRows.includes(item.id));
   };
 
@@ -2446,8 +2449,12 @@ export function PlatformCreatorModal({
                               onChange={(e, val) => handleCreatorRowChange(row.id, val)}
                               options={getFilteredOptions(row.id)}
                               getOptionLabel={(option) => option?.name || ''}
+                              getOptionDisabled={isInMasterList}
                               filterOptions={(options, state) => {
-                                if (!state.inputValue) return options;
+                                // Without a search, only list creators that can be added
+                                if (!state.inputValue) {
+                                  return options.filter((option) => !isInMasterList(option));
+                                }
                                 const query = state.inputValue.toLowerCase();
 
                                 return options
@@ -2461,10 +2468,15 @@ export function PlatformCreatorModal({
                                     else if (email.startsWith(query)) score = 1;
                                     else if (email.includes(query)) score = 0;
 
-                                    return { option, score, name };
+                                    return { option, score, name, taken: isInMasterList(option) };
                                   })
                                   .filter((item) => item.score >= 0)
-                                  .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name))
+                                  .sort(
+                                    (a, b) =>
+                                      b.score - a.score ||
+                                      a.taken - b.taken ||
+                                      a.name.localeCompare(b.name)
+                                  )
                                   .map((item) => item.option);
                               }}
                               isOptionEqualToValue={(option, value) => option?.id === value?.id}
@@ -2592,14 +2604,34 @@ export function PlatformCreatorModal({
                                   >
                                     {option?.name?.charAt(0)}
                                   </Avatar>
-                                  <Box>
-                                    <Typography variant="body2" fontWeight={500}>
+                                  <Box sx={{ minWidth: 0, flex: 1 }}>
+                                    <Typography variant="body2" fontWeight={500} noWrap>
                                       {option?.name}
                                     </Typography>
-                                    <Typography variant="caption" sx={{ color: '#636366' }}>
+                                    <Typography
+                                      variant="caption"
+                                      noWrap
+                                      sx={{ color: '#636366', display: 'block' }}
+                                    >
                                       {option?.email}
                                     </Typography>
                                   </Box>
+                                  {isInMasterList(option) && (
+                                    <Typography
+                                      variant="caption"
+                                      sx={{
+                                        flexShrink: 0,
+                                        px: 1,
+                                        py: 0.25,
+                                        borderRadius: 0.75,
+                                        bgcolor: '#F4F4F4',
+                                        color: '#636366',
+                                        fontWeight: 500,
+                                      }}
+                                    >
+                                      Already in Creator Master List
+                                    </Typography>
+                                  )}
                                 </Box>
                               )}
                             />
