@@ -1,5 +1,5 @@
-import { useRef, useState, useEffect } from 'react';
 import PropTypes from 'prop-types';
+import { useRef, useState, useEffect } from 'react';
 
 import { Stack } from '@mui/material';
 
@@ -11,8 +11,8 @@ import CtaButton from 'src/components/cta-button';
 import SwapIn from './swap-in';
 import PolicyBody from './policy-body';
 import PolicySettings from './policy-settings';
-import { PolicyStatus, PolicyStatusFix, PolicyStatusBadge } from './policy-status';
 import PlatformPolicyForm from './platform-policy-form';
+import { PolicyStatus, PolicyStatusFix, PolicyStatusBadge } from './policy-status';
 import { ICONS, PLATFORM_META, getPolicyStatus, normalizeVersion } from '../utils';
 
 export default function PlatformPanel({ policy, tabs }) {

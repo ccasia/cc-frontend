@@ -35,6 +35,7 @@ import {
   REVIEW_SCROLL_ATTR,
 } from '../utils';
 import {
+  expandThread,
   showAnnotation,
   playFromFeedback,
   addIncomingComment,
@@ -332,8 +333,9 @@ DeletedCommentPlaceholder.propTypes = {
   comment: PropTypes.object.isRequired,
 };
 
-// threadRoot: set on the thread's last row, which then carries the thread's Resolve button
-function CommentItem({ comment, isReply = false, isNew = false, threadRoot }) {
+// threadRoot / onReply: set on the thread's bottom row, which then carries the thread's
+// Reply and Resolve; every other row has only its own Edit / Delete
+function CommentItem({ comment, isReply = false, isNew = false, threadRoot, onReply }) {
   const submission = useViewerSubmission();
   const { permissionsFor } = useCommentThread(submission);
   const { toggleForCreator, deleteComment } = useCommentActions(submission);
@@ -343,9 +345,7 @@ function CommentItem({ comment, isReply = false, isNew = false, threadRoot }) {
   const versionIndex = useCreatorSubmissionsStore((s) => s.versionIndex);
   const videoUrl = comment.annotation ? getShownUrl(submission, versionIndex) : undefined;
 
-  const { canReply, canEdit, canDelete, canToggleForCreator } = permissionsFor(comment, {
-    isReply,
-  });
+  const { canEdit, canDelete, canToggleForCreator } = permissionsFor(comment, { isReply });
   const isEditing = composer?.mode === 'edit' && composer.commentId === comment.id;
 
   const role = comment.user?.role;
@@ -358,6 +358,16 @@ function CommentItem({ comment, isReply = false, isNew = false, threadRoot }) {
   const agreedNames = (comment.agreedBy || []).map((agreement) => agreement.user?.name);
 
   if (comment.deletedAt) return <DeletedCommentPlaceholder comment={comment} />;
+
+  // With Reply on the thread's bottom row, a comment above it may have nothing to show here;
+  // skip the row then rather than leave an empty gap
+  const hasActionRow =
+    Boolean(onReply || threadRoot) ||
+    canEdit ||
+    canDelete ||
+    isEdited ||
+    Boolean(comment.editedAt) ||
+    agreedNames.length > 0;
 
   return (
     <Stack {...{ [COMMENT_ID_ATTR]: comment.id }} direction="row" gap={1.125}>
@@ -434,14 +444,10 @@ function CommentItem({ comment, isReply = false, isNew = false, threadRoot }) {
           </Typography>
         )}
 
-        {!isEditing && (
+        {!isEditing && hasActionRow && (
           <Stack direction="row" alignItems="center" gap={1.5} sx={{ mt: 0.5, minHeight: 20 }}>
-            {canReply && (
-              <Link
-                component="button"
-                onClick={() => openCommentComposer('reply', comment.id)}
-                sx={actionLinkSx}
-              >
+            {onReply && (
+              <Link component="button" onClick={onReply} sx={actionLinkSx}>
                 Reply
               </Link>
             )}
@@ -516,6 +522,7 @@ CommentItem.propTypes = {
   isReply: PropTypes.bool,
   isNew: PropTypes.bool,
   threadRoot: PropTypes.object,
+  onReply: PropTypes.func,
 };
 
 function ResolveButton({ comment }) {
@@ -563,7 +570,7 @@ ResolveButton.propTypes = {
   comment: PropTypes.object.isRequired,
 };
 
-function CommentOrNotice({ comment, isReply, newIds, threadRoot }) {
+function CommentOrNotice({ comment, isReply, newIds, threadRoot, onReply }) {
   const submission = useViewerSubmission();
   const startedAt = useCreatorSubmissionsStore((s) => s.pendingCommentDeletes[comment.id]);
   const { undoDelete } = useCommentActions(submission);
@@ -583,6 +590,7 @@ function CommentOrNotice({ comment, isReply, newIds, threadRoot }) {
       isReply={isReply}
       isNew={newIds.has(comment.id)}
       threadRoot={threadRoot}
+      onReply={onReply}
     />
   );
 }
@@ -592,9 +600,12 @@ CommentOrNotice.propTypes = {
   isReply: PropTypes.bool,
   newIds: PropTypes.object.isRequired,
   threadRoot: PropTypes.object,
+  onReply: PropTypes.func,
 };
 
 function CommentThread({ comment, newIds }) {
+  const submission = useViewerSubmission();
+  const { permissionsFor } = useCommentThread(submission);
   const expanded = useCreatorSubmissionsStore((s) => Boolean(s.expandedThreads[comment.id]));
   const composer = useCreatorSubmissionsStore((s) => s.commentComposer);
   const resolved = isCommentResolved(comment);
@@ -605,10 +616,11 @@ function CommentThread({ comment, newIds }) {
   const hiddenNewCount = expanded ? 0 : replies.filter((item) => newIds.has(item.id)).length;
   const isReplying = composer?.mode === 'reply' && composer.commentId === comment.id;
 
-  // Resolve always sits on the thread's bottom row: the "Show N replies" row when the replies
-  // are folded away, otherwise the last comment's action row (Reply · Edit · Delete … Resolve).
-  // It drops to its own line only when that row isn't showing: the last comment is being
-  // edited, deleted (or counting down to it), or a reply box is open below it.
+  // Reply and Resolve act on the whole thread, so they sit on its bottom row, where the reply
+  // box opens: the "Show N replies" row when the replies are folded away, otherwise the last
+  // comment's action row (Reply · Edit · Delete … Resolve). They drop to their own line only
+  // when that row isn't showing: the last comment is being edited, deleted (or counting down
+  // to it), or a reply box is open below it (then Reply is hidden; the box is the reply).
   const isCollapsed = !expanded && replies.length > 0;
   const lastItem = visibleReplies[visibleReplies.length - 1] ?? comment;
   const lastPendingDelete = useCreatorSubmissionsStore((s) =>
@@ -619,6 +631,15 @@ function CommentThread({ comment, newIds }) {
   const resolveInline =
     !isCollapsed && !isReplying && !lastIsEditing && !lastPendingDelete && !lastItem.deletedAt;
   const resolveOn = (item) => (resolveInline && item.id === lastItem.id ? comment : undefined);
+
+  const canReply = permissionsFor(comment).canReply && !isReplying;
+  // Unfolds the thread so they see what they're replying to
+  const startReply = () => {
+    expandThread(comment.id);
+    openCommentComposer('reply', comment.id);
+  };
+  const replyOn = (item) =>
+    canReply && resolveInline && item.id === lastItem.id ? startReply : undefined;
 
   return (
     <Box
@@ -633,7 +654,12 @@ function CommentThread({ comment, newIds }) {
         '&:hover': { opacity: 1 },
       }}
     >
-      <CommentOrNotice comment={comment} newIds={newIds} threadRoot={resolveOn(comment)} />
+      <CommentOrNotice
+        comment={comment}
+        newIds={newIds}
+        threadRoot={resolveOn(comment)}
+        onReply={replyOn(comment)}
+      />
 
       {(replies.length > 0 || isReplying) && (
         <Stack
@@ -641,7 +667,7 @@ function CommentThread({ comment, newIds }) {
           sx={{ mt: THREAD_GAP, ml: '11px', pl: '20px', borderLeft: '1px solid #EDEDF0' }}
         >
           {replies.length > 0 && (
-            <Stack direction="row" alignItems="center" sx={{ minHeight: 24 }}>
+            <Stack direction="row" alignItems="center" gap={1.5} sx={{ minHeight: 24 }}>
               <Link
                 component="button"
                 onClick={() => toggleThreadExpanded(comment.id)}
@@ -658,6 +684,11 @@ function CommentThread({ comment, newIds }) {
                   </Box>
                 )}
               </Link>
+              {isCollapsed && canReply && (
+                <Link component="button" onClick={startReply} sx={actionLinkSx}>
+                  Reply
+                </Link>
+              )}
               {resolveOnToggle && (
                 <Box sx={{ ml: 'auto' }}>
                   <ResolveButton comment={comment} />
@@ -672,6 +703,7 @@ function CommentThread({ comment, newIds }) {
                 comment={item}
                 newIds={newIds}
                 threadRoot={resolveOn(item)}
+                onReply={replyOn(item)}
                 isReply
               />
             )}
@@ -681,8 +713,15 @@ function CommentThread({ comment, newIds }) {
       )}
 
       {!resolveInline && !resolveOnToggle && (
-        <Stack direction="row" justifyContent="flex-end" sx={{ mt: 0.5 }}>
-          <ResolveButton comment={comment} />
+        <Stack direction="row" alignItems="center" sx={{ mt: 0.5 }}>
+          {canReply && (
+            <Link component="button" onClick={startReply} sx={actionLinkSx}>
+              Reply
+            </Link>
+          )}
+          <Box sx={{ ml: 'auto' }}>
+            <ResolveButton comment={comment} />
+          </Box>
         </Stack>
       )}
     </Box>

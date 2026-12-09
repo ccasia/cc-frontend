@@ -17,8 +17,6 @@ import {
   Typography,
 } from '@mui/material';
 
-import { useAuthContext } from 'src/auth/hooks';
-
 import Iconify from 'src/components/iconify';
 import CtaButton from 'src/components/cta-button';
 
@@ -26,6 +24,7 @@ import ReasonChips from './ReasonChips';
 import { sectionLabelSx } from '../styles';
 import PostingLinkForm from './PostingLinkForm';
 import FeedbackHistory from './FeedbackHistory';
+import { useViewerSource } from '../viewer-source';
 import useViewerData from '../hooks/use-viewer-data';
 import useLinkReview from '../hooks/use-link-review';
 import StatusChip from '../../components/StatusChip';
@@ -33,9 +32,11 @@ import useReasonPicker from '../hooks/use-reason-picker';
 import useCaptionEditor from '../hooks/use-caption-editor';
 import DecisionConfirmDialog from './DecisionConfirmDialog';
 import useReviewDecision from '../hooks/use-review-decision';
+import useClientDecision from '../hooks/use-client-decision';
 import useCommentComposer from '../hooks/use-comment-composer';
 import useViewerNavigation from '../hooks/use-viewer-navigation';
 import ViewerComments, { timestampChipSx } from './ViewerComments';
+import ReviewLinkButtons from '../../review-link/ReviewLinkButtons';
 import useCaptionHistory, { getAdminCaptionEdit } from '../hooks/use-caption-history';
 import { isAdminAddedLink, canAddPostingLink, canApproveAdminAddedLinks } from '../posting-links';
 import {
@@ -79,6 +80,18 @@ const WAITING_TEXT = {
   REJECTED: 'Changes requested · waiting on the creator',
 };
 
+// Review-link footer when the client has nothing to do
+const CLIENT_STATUS_TEXT = {
+  PENDING_REVIEW: 'The team is reviewing this',
+  CLIENT_APPROVED: 'Approved · thanks for reviewing',
+  APPROVED: 'Approved',
+  APPROVE_LINK: 'Approved · the posting link is being checked',
+  POSTED: 'Approved and posted',
+  CLIENT_FEEDBACK: 'Your feedback is with the team',
+  CHANGES_REQUIRED: 'The creator is working on your changes',
+  REJECTED: 'The creator is working on your changes',
+};
+
 // Text colours for white CtaButtons
 const APPROVE_COLOR = '#1ABF66';
 const REQUEST_CHANGE_COLOR = '#D4321C';
@@ -90,6 +103,39 @@ const firstNameOf = (user) => user?.name?.split(' ')[0] || 'Creator';
 const getPostingLinks = (submission) =>
   (submission.videos?.length ? submission.videos : [submission.content]).filter(Boolean);
 
+// One row per link: the URL and an "Open ↗" link
+function PostingLinkRows({ links }) {
+  return links.map((link) => (
+    <Stack key={link} direction="row" alignItems="center" gap={1.25}>
+      <Typography
+        noWrap
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          fontFamily: 'monospace',
+          fontSize: 12,
+          letterSpacing: '-0.04em',
+        }}
+      >
+        {link}
+      </Typography>
+      <Link
+        href={link}
+        target="_blank"
+        rel="noopener"
+        sx={{ fontSize: 12, flexShrink: 0, color: '#1340FF' }}
+      >
+        Open ↗
+      </Link>
+    </Stack>
+  ));
+}
+
+PostingLinkRows.propTypes = {
+  links: PropTypes.arrayOf(PropTypes.string).isRequired,
+};
+
+// The link(s) waiting on review
 function PostedLinks({ submission }) {
   const links = getPostingLinks(submission);
   if (!links.length) return null;
@@ -102,36 +148,39 @@ function PostedLinks({ submission }) {
       <Typography sx={{ ...sectionLabelSx, color: '#8A5A00' }}>
         {links.length > 1 ? 'Posted links' : 'Posted link'}
       </Typography>
-      {links.map((link) => (
-        <Stack key={link} direction="row" alignItems="center" gap={1.25}>
-          <Typography
-            noWrap
-            sx={{
-              flex: 1,
-              minWidth: 0,
-              fontFamily: 'monospace',
-              fontSize: 12,
-              letterSpacing: '-0.04em',
-            }}
-          >
-            {link}
-          </Typography>
-          <Link
-            href={link}
-            target="_blank"
-            rel="noopener"
-            sx={{ fontSize: 12, flexShrink: 0, color: '#1340FF' }}
-          >
-            Open ↗
-          </Link>
-        </Stack>
-      ))}
+      <PostingLinkRows links={links} />
     </Stack>
   );
 }
 
 PostedLinks.propTypes = {
   submission: PropTypes.object.isRequired,
+};
+
+// Footer box saying where a decided submission stands; a posted one lists its links too
+function StatusBox({ submission, text }) {
+  const statusColor = getStatusChip(submission.status).color;
+  const links = submission.status === 'POSTED' ? getPostingLinks(submission) : [];
+
+  return (
+    <Stack
+      gap={1}
+      sx={{
+        p: 1.5,
+        borderRadius: 1.25,
+        bgcolor: alpha(statusColor, 0.16),
+        color: darken(statusColor, 0.4),
+      }}
+    >
+      <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{text}</Typography>
+      {links.length > 0 && <PostingLinkRows links={links} />}
+    </Stack>
+  );
+}
+
+StatusBox.propTypes = {
+  submission: PropTypes.object.isRequired,
+  text: PropTypes.string.isRequired,
 };
 
 function LinkReview({ submission }) {
@@ -615,6 +664,7 @@ function ReviewComposer({ submission }) {
   } = useReviewDecision(submission);
 
   const busy = sending || captionSaving || Boolean(pending);
+  const feedbackDeadline = getFeedbackDeadline(submission);
   const showError = useCreatorSubmissionsStore((s) => s.feedbackError);
   // Which decision is waiting for confirmation: 'client' | 'approve' | 'creator' | null
   const confirmingDecision = useCreatorSubmissionsStore((s) => s.confirmingDecision);
@@ -804,7 +854,8 @@ function ReviewComposer({ submission }) {
       {isVideo && (
         <Stack direction="row" alignItems="center">
           <Typography sx={{ fontSize: 12.5, fontWeight: 600 }}>Your feedback</Typography>
-          {annotationMode && (
+          {/* While drawing, the drawing hint takes the timer's place */}
+          {annotationMode ? (
             <Typography
               sx={{
                 ml: 'auto',
@@ -816,6 +867,13 @@ function ReviewComposer({ submission }) {
               <Iconify icon="solar:pen-bold" width={12} sx={{ mr: 0.5, verticalAlign: '-2px' }} />
               {hasDrawing ? 'Drawing attached' : 'Draw on the video'}
             </Typography>
+          ) : (
+            feedbackDeadline && (
+              <ClientFeedbackTimer
+                deadline={feedbackDeadline}
+                sx={{ ml: 'auto', alignSelf: 'center' }}
+              />
+            )
           )}
         </Stack>
       )}
@@ -866,6 +924,228 @@ function ReviewComposer({ submission }) {
 
 ReviewComposer.propTypes = {
   submission: PropTypes.object.isRequired,
+};
+
+// Review-link client: comments (drafts until sent), then Request changes or Approve.
+// Same layout as the admin composer; the team, not the client, talks to the creator.
+function ClientReviewComposer({ submission }) {
+  const {
+    isVideo,
+    draft,
+    draftTime,
+    sending,
+    frameLocked,
+    changeDraft,
+    adjustDraftTime,
+    postDraft,
+  } = useCommentComposer(submission);
+  const source = useViewerSource();
+  const { canComment, draftComments, feedbackWindowOpen } = source.useCapabilities();
+  const feedbackDeadline = getFeedbackDeadline(submission);
+  const { pending, draftCount, canApprove, canRequestChanges, approve, requestChanges } =
+    useClientDecision(submission);
+
+  const busy = sending || Boolean(pending);
+  const showError = useCreatorSubmissionsStore((s) => s.feedbackError);
+  const changeRequestOpen = useCreatorSubmissionsStore((s) => s.changeRequestOpen);
+  const confirmingDecision = useCreatorSubmissionsStore((s) => s.confirmingDecision);
+  const confirming = ['client-approve', 'client-changes'].includes(confirmingDecision)
+    ? confirmingDecision
+    : null;
+  // Keeps the dialog's wording while it fades out after closing
+  const lastConfirmingRef = useRef('client-approve');
+  if (confirming) lastConfirmingRef.current = confirming;
+  const dialogKind = confirming ?? lastConfirmingRef.current;
+
+  const { selected: pickedReasons } = useReasonPicker('creator');
+  const firstName = submission.user?.name?.split(' ')[0] || 'the creator';
+  const label = getSubmissionLabel(submission);
+  // Photos / raw footage are sent back with reasons; videos with their comment thread
+  const showReasons = !isVideo && canRequestChanges && changeRequestOpen;
+  const pendingCount = draftCount + (draft.trim() ? 1 : 0);
+
+  const handleKeyDown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      postDraft();
+    }
+  };
+
+  // Asked here rather than inside the confirm dialog, so the "who are you" card opens beside
+  // the button they pressed (and the dialog's focus trap can't lock its fields)
+  const confirmAs = async (kind) => {
+    if (await source.ensureIdentity()) setConfirmingDecision(kind);
+  };
+
+  const handleRequestChanges = () => {
+    const hasFeedback = isVideo ? pendingCount > 0 : pickedReasons.length > 0;
+    if (!hasFeedback) {
+      setFeedbackError(true);
+      return;
+    }
+    confirmAs('client-changes');
+  };
+
+  // The typed draft is posted first, so it goes out with the decision
+  const confirmDecision = async () => {
+    const posted = await postDraft();
+    const done =
+      posted && (dialogKind === 'client-approve' ? await approve() : await requestChanges(pickedReasons));
+    if (done) closeChangeRequest();
+    setConfirmingDecision(null);
+  };
+
+  const unsharedNote =
+    pendingCount > 0 &&
+    ` You have ${pendingCount} unsent ${pendingCount === 1 ? 'comment' : 'comments'} that won't be shared; choose Request changes to send ${pendingCount === 1 ? 'it' : 'them'}.`;
+
+  const confirmCopy = {
+    'client-approve': {
+      title: `Approve ${label}?`,
+      description: `The team will be told and ${firstName} moves on to the next step.${unsharedNote || ''}`,
+      confirmLabel: 'Approve',
+    },
+    'client-changes': {
+      title: 'Send your feedback?',
+      description: isVideo
+        ? `Your ${pendingCount === 1 ? 'comment goes' : 'comments go'} to the team, who'll pass ${pendingCount === 1 ? 'it' : 'them'} on to ${firstName}.`
+        : `Your reasons go to the team, who'll pass them on to ${firstName}.`,
+      confirmLabel: 'Send feedback',
+    },
+  }[dialogKind];
+
+  const requestLabel = pending === 'changes' ? 'Sending…' : 'Request changes';
+  let composerHint = 'Comments go straight to the team.';
+  if (draftComments) composerHint = 'Comments stay private until you request changes.';
+  else if (feedbackWindowOpen) composerHint = 'Comments go straight to the team until the timer runs out.';
+
+  let actions = null;
+  if (showReasons) {
+    actions = (
+      <Stack direction="row" gap={1.125}>
+        <CtaButton
+          fullWidth
+          size="large"
+          variant="white"
+          color={NEUTRAL_COLOR}
+          disabled={busy}
+          onClick={closeChangeRequest}
+        >
+          Cancel
+        </CtaButton>
+        <CtaButton fullWidth size="large" variant="blue" disabled={busy} onClick={handleRequestChanges}>
+          {requestLabel}
+        </CtaButton>
+      </Stack>
+    );
+  } else if (canRequestChanges || canApprove) {
+    actions = (
+      <Stack direction="row" gap={1.125}>
+        {canRequestChanges && (
+          <CtaButton
+            fullWidth
+            size="large"
+            variant="white"
+            color={REQUEST_CHANGE_COLOR}
+            disabled={busy}
+            onClick={isVideo ? handleRequestChanges : openChangeRequest}
+          >
+            {requestLabel}
+          </CtaButton>
+        )}
+        {canApprove && (
+          <CtaButton
+            fullWidth
+            size="large"
+            variant="dark"
+            disabled={busy}
+            onClick={() => confirmAs('client-approve')}
+          >
+            {pending === 'approve' ? 'Approving…' : 'Approve'}
+          </CtaButton>
+        )}
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack gap={1.25}>
+      {isVideo && canComment && (
+        <>
+          <Stack direction="row" alignItems="center" gap={1}>
+            <Typography sx={{ fontSize: 12.5, fontWeight: 600 }}>Your feedback</Typography>
+            {feedbackDeadline && (
+              <ClientFeedbackTimer
+                forClient
+                deadline={feedbackDeadline}
+                sx={{ ml: 'auto', alignSelf: 'center' }}
+              />
+            )}
+          </Stack>
+          <TextField
+            multiline
+            minRows={2}
+            maxRows={6}
+            size="small"
+            value={draft}
+            disabled={sending}
+            onChange={(event) => {
+              changeDraft(event.target.value);
+              setFeedbackError(false);
+            }}
+            onKeyDown={handleKeyDown}
+            error={showError}
+            helperText={showError ? 'Add a comment on the video so the team knows what to change.' : composerHint}
+            placeholder="What should change at this moment?"
+            InputProps={{
+              startAdornment: (
+                <DraftTimestamp time={draftTime} onAdjust={adjustDraftTime} locked={frameLocked} />
+              ),
+              sx: { fontSize: 13, alignItems: 'flex-start' },
+            }}
+          />
+        </>
+      )}
+
+      {showReasons && <ReasonChips kind="creator" />}
+
+      {actions}
+
+      <DecisionConfirmDialog
+        open={Boolean(confirming)}
+        title={confirmCopy.title}
+        description={confirmCopy.description}
+        confirmLabel={confirmCopy.confirmLabel}
+        loading={busy}
+        onConfirm={confirmDecision}
+        onClose={() => setConfirmingDecision(null)}
+      />
+    </Stack>
+  );
+}
+
+ClientReviewComposer.propTypes = {
+  submission: PropTypes.object.isRequired,
+};
+
+// Review-link footer: the client's composer while it's with them, otherwise where things stand
+function ClientFooter({ submission, versionIndex }) {
+  const { canComment, canDecide } = useViewerSource().useCapabilities();
+
+  if (versionIndex > 0) return <OlderVersionNotice submission={submission} versionIndex={versionIndex} />;
+  if (canComment || canDecide) return <ClientReviewComposer key={submission.id} submission={submission} />;
+
+  return (
+    <StatusBox
+      submission={submission}
+      text={CLIENT_STATUS_TEXT[submission.status] ?? getStatusChip(submission.status).label}
+    />
+  );
+}
+
+ClientFooter.propTypes = {
+  submission: PropTypes.object.isRequired,
+  versionIndex: PropTypes.number.isRequired,
 };
 
 const CLIP_STATUS = {
@@ -976,8 +1256,13 @@ const formatCountdown = (totalSeconds) =>
     totalSeconds % 60
   )}`;
 
-// While the client's feedback round is open, how long they have left to add more
-function ClientFeedbackTimer({ deadline }) {
+// The open feedback round's deadline (set when the client first requests changes)
+const getFeedbackDeadline = (submission) =>
+  submission?.status === 'CLIENT_FEEDBACK' ? (submission.video?.[0]?.feedbackDeadline ?? null) : null;
+
+// While the client's feedback round is open, how long they have left to add more.
+// forClient: worded for the client themselves, beside their feedback box
+function ClientFeedbackTimer({ deadline, forClient = false, sx }) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -990,17 +1275,28 @@ function ClientFeedbackTimer({ deadline }) {
 
   return (
     <Tooltip
-      title="The client can still add feedback to this round until the timer runs out."
-      placement="bottom-start"
+      title={
+        forClient
+          ? 'You can still add feedback to this round until the timer runs out.'
+          : 'The client can still add feedback to this round until the timer runs out.'
+      }
+      placement="top-end"
     >
       <Stack
         direction="row"
         alignItems="center"
         gap={0.75}
-        sx={{ alignSelf: 'flex-start', fontSize: 12, fontWeight: 500, color: '#1340FF' }}
+        sx={{
+          alignSelf: 'flex-start',
+          fontSize: 12,
+          fontWeight: 500,
+          color: '#1340FF',
+          whiteSpace: 'nowrap',
+          ...sx,
+        }}
       >
         <Iconify icon="ic:sharp-timer" width={15} />
-        Client feedback window ·
+        {forClient ? 'Feedback window ·' : 'Client feedback window ·'}
         <Box component="span" sx={{ fontFamily: 'monospace', fontWeight: 600 }}>
           {formatCountdown(secondsLeft)}
         </Box>
@@ -1011,6 +1307,8 @@ function ClientFeedbackTimer({ deadline }) {
 
 ClientFeedbackTimer.propTypes = {
   deadline: PropTypes.string.isRequired,
+  forClient: PropTypes.bool,
+  sx: PropTypes.object,
 };
 
 // "Upload 2 of 3" with older/newer arrows; same as ← → and horizontal swipes
@@ -1096,21 +1394,22 @@ OlderVersionNotice.propTypes = {
 
 export default function ViewerReviewPanel() {
   const { submission, creator } = useViewerData();
-  const { user } = useAuthContext();
+  const source = useViewerSource();
+  const user = source.useCurrentUser();
+  // navigate is off on the review link page, which keeps the header minimal: no link
+  // buttons, history or stepper
+  const { adminReview, navigate } = source.useCapabilities();
   const { versionIndex } = useViewerNavigation();
-  const historyOpen = useCreatorSubmissionsStore((s) => s.historyOpen);
+  const historyOpen = useCreatorSubmissionsStore((s) => s.historyOpen) && navigate;
   const isVideo = submission?.submissionType?.type === 'VIDEO';
 
   if (!submission) return <Box sx={{ flex: 1, bgcolor: 'background.paper' }} />;
 
-  const statusColor = getStatusChip(submission.status).color;
   const submittedAt = getSubmittedAt(submission);
   // Awaiting link approval → the link moves to the footer as the action
   const isLinkReview = submission.status === 'APPROVE_LINK';
   // A link an admin added waits for a superadmin / CS lead; other admins just see it's pending
   const awaitingApprover = isAdminAddedLink(submission) && !canApproveAdminAddedLinks(user);
-  const feedbackDeadline =
-    submission.status === 'CLIENT_FEEDBACK' ? submission.video?.[0]?.feedbackDeadline : null;
 
   const feedbackSection = (
     <Stack gap={1.25}>
@@ -1148,11 +1447,11 @@ export default function ViewerReviewPanel() {
             </Typography>
           </Box>
           <StatusChip status={submission.status} />
-          <HistoryToggle />
+          {navigate && adminReview && <ReviewLinkButtons submissionId={submission.id} />}
+          {navigate && <HistoryToggle />}
         </Stack>
 
-        <StepBar status={submission.status} />
-        {feedbackDeadline && <ClientFeedbackTimer deadline={feedbackDeadline} />}
+        {navigate && <StepBar status={submission.status} />}
         <VersionSwitcher />
       </Stack>
 
@@ -1172,8 +1471,6 @@ export default function ViewerReviewPanel() {
           <FeedbackHistory submission={submission} />
         ) : (
           <>
-            {submission.status === 'POSTED' && <PostedLinks submission={submission} />}
-
             {/* Videos only; key drops the caption section's state between submissions */}
             {isVideo && <CaptionSection key={submission.id} submission={submission} />}
 
@@ -1189,6 +1486,24 @@ export default function ViewerReviewPanel() {
 
       {/* Footer */}
       <Box sx={{ px: 2.75, pt: 2, pb: 2.5, borderTop: '1px solid #EDEDF0' }}>
+        {!adminReview && <ClientFooter submission={submission} versionIndex={versionIndex} />}
+        {adminReview && (
+          <AdminFooter
+            submission={submission}
+            versionIndex={versionIndex}
+            isLinkReview={isLinkReview}
+            awaitingApprover={awaitingApprover}
+          />
+        )}
+      </Box>
+    </Stack>
+  );
+}
+
+// Admin footer: review composer, posted-link review, posting link form, what's next
+function AdminFooter({ submission, versionIndex, isLinkReview, awaitingApprover }) {
+  return (
+    <>
         {/* Feedback can only be given on the latest upload */}
         {versionIndex > 0 && (
           <OlderVersionNotice submission={submission} versionIndex={versionIndex} />
@@ -1203,24 +1518,22 @@ export default function ViewerReviewPanel() {
           <ReviewComposer key={submission.id} submission={submission} />
         )}
         {versionIndex === 0 && !needsAction(submission.status) && (
-          <Box
-            sx={{
-              p: 1.5,
-              borderRadius: 1.25,
-              bgcolor: alpha(statusColor, 0.16),
-              color: darken(statusColor, 0.4),
-            }}
-          >
-            <Typography sx={{ fontSize: 13, fontWeight: 600 }}>
-              {WAITING_TEXT[submission.status] ?? getStatusChip(submission.status).label}
-            </Typography>
-          </Box>
+          <StatusBox
+            submission={submission}
+            text={WAITING_TEXT[submission.status] ?? getStatusChip(submission.status).label}
+          />
         )}
         {versionIndex === 0 && canAddPostingLink(submission) && (
           <PostingLinkForm key={submission.id} submission={submission} />
         )}
         {versionIndex === 0 && !needsAction(submission.status) && <NextUp />}
-      </Box>
-    </Stack>
+    </>
   );
 }
+
+AdminFooter.propTypes = {
+  submission: PropTypes.object.isRequired,
+  versionIndex: PropTypes.number.isRequired,
+  isLinkReview: PropTypes.bool.isRequired,
+  awaitingApprover: PropTypes.bool.isRequired,
+};

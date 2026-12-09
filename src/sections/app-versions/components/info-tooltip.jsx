@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 
-import { Box, Stack, Tooltip, tooltipClasses } from '@mui/material';
 import { styled } from '@mui/material/styles';
+import { Box, Stack, Tooltip, tooltipClasses } from '@mui/material';
 
 import Iconify from 'src/components/iconify';
 

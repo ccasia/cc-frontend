@@ -6,6 +6,7 @@ import { Box, Stack, Typography, ButtonBase, CircularProgress } from '@mui/mater
 import { useSubmissionComments } from 'src/hooks/use-submission-comments';
 
 import { sectionLabelSx } from '../styles';
+import { useViewerSource } from '../viewer-source';
 import useCaptionHistory from '../hooks/use-caption-history';
 import {
   setHistoryTab,
@@ -120,7 +121,10 @@ CommentText.propTypes = {
 
 // Every comment thread on the submission, across all uploads, read-only
 function CommentHistory({ submission }) {
-  const { comments, commentsLoading } = useSubmissionComments(submission.id);
+  const source = useViewerSource();
+  const { comments, commentsLoading } = useSubmissionComments(submission.id, undefined, {
+    baseUrl: source.commentsUrl(submission.id),
+  });
 
   if (commentsLoading) {
     return (

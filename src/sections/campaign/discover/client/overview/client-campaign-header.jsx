@@ -1,13 +1,13 @@
 import PropTypes from 'prop-types';
-import { alpha } from '@mui/material/styles';
 
+import { alpha } from '@mui/material/styles';
 import { Box, Stack, Skeleton, ButtonBase, Typography } from '@mui/material';
 
 import Iconify from 'src/components/iconify';
 
-import { useClientCampaignOverview } from './api';
 import { tabularNums } from './parts';
-import { BLUE, percent, timeline, statusLabel } from './stages';
+import { useClientCampaignOverview } from './api';
+import { BLUE, timeline, statusLabel } from './stages';
 
 // Light blue for credits on agreements not yet signed.
 
