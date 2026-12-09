@@ -2774,7 +2774,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         )}
         {statusSizer}
       </Stack>
-
       <AgreementDialog
         open={dialog.value}
         onClose={dialog.onFalse}
@@ -2802,7 +2801,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           setSubmissions(response.data);
         }}
       />
-
       <Dialog open={feedbackDialog.value} onClose={feedbackDialog.onFalse} maxWidth="xs" fullWidth>
         <FormProvider methods={methods} onSubmit={onSubmitFeedback}>
           <DialogTitle>Feedback</DialogTitle>
@@ -2873,7 +2871,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           </DialogActions>
         </FormProvider>
       </Dialog>
-
       <CampaignAgreementEdit
         dialog={editDialog}
         agreement={selectedAgreement}
@@ -2881,7 +2878,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         campaignMutate={campaignMutate}
         agreementsMutate={mutateAgreements}
       />
-
       {/* Turning receipts on while the round's invoice is still a draft deletes that draft */}
       <RegenerateInvoiceDialog
         warning={regenerateWarning}
@@ -2890,7 +2886,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         onClose={() => setRegenerateWarning(null)}
         onConfirm={() => handleToggleReceiptRequired(regenerateWarning.item, true, true)}
       />
-
       <SendAdditionalAgreementModal
         open={sendAdditionalDialog.value}
         onClose={sendAdditionalDialog.onFalse}
@@ -2907,7 +2902,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           if (campaignMutate) await campaignMutate();
         }}
       />
-
       <SendBulkAgreementModal
         open={sendBulkDialog.value}
         onClose={sendBulkDialog.onFalse}
@@ -2922,7 +2916,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           if (campaignMutate) await campaignMutate();
         }}
       />
-
       {/* Summary bar: portalled to layout wrapper, absolute-positioned at bottom */}
       {mainRef?.current?.parentElement &&
         createPortal(
