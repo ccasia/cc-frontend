@@ -1022,7 +1022,7 @@ const CAgreement = ({ agreement, campaign, index, exclude, availableCredits, err
                     thousandSeparator
                     decimalScale={0}
                     onValueChange={(value) => {
-                      setValue(fieldName('platformFollowerCount'), value.floatValue, {
+                      setValue(fieldName('platformFollowerCount'), value.floatValue ?? '', {
                         shouldValidate: true,
                       });
                     }}

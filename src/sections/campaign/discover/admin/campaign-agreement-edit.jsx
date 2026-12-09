@@ -1099,11 +1099,12 @@ const CampaignAgreementEdit = ({
                       <NumericFormat
                         {...field}
                         customInput={RHFTextField}
+                        onChange={undefined}
                         allowNegative={false}
                         thousandSeparator
                         decimalScale={0}
                         onValueChange={(value) => {
-                          setValue('platformFollowerCount', value.floatValue, {
+                          setValue('platformFollowerCount', value.floatValue ?? '', {
                             shouldValidate: true,
                             shouldDirty: true,
                           });
