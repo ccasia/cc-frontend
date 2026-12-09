@@ -355,10 +355,14 @@ const CampaignAgreementEdit = ({
 
   const platformLabel = PLATFORMS[selectedPlatform]?.label ?? 'Instagram';
 
-  const rawFollowerValue = removeNumericFormat(String(platformFollowerValue ?? ''), undefined, {
-    thousandSeparator: ',',
-    decimalSeparator: '.',
-  });
+  const rawFollowerValue = useMemo(() => {
+    if (!platformFollowerValue) return '';
+
+    return removeNumericFormat(String(platformFollowerValue), undefined, {
+      thousandSeparator: ',',
+      decimalSeparator: '.',
+    });
+  }, [platformFollowerValue]);
 
   const effectiveFollowerCountForTier = canEditFollowerCount
     ? Number(rawFollowerValue || 0) || Number(selectedPlatformFollower || 0)
