@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
 import { pdf } from '@react-pdf/renderer';
 import { enqueueSnackbar } from 'notistack';
 import { SyncLoader } from 'react-spinners';
-import { NumericFormat } from 'react-number-format';
+import { NumericFormat, removeNumericFormat } from 'react-number-format';
 import { useForm, Controller } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
@@ -75,21 +75,6 @@ const PLATFORM_OPTIONS = [
   { value: 'tiktok', label: 'TikTok', icon: 'ic:baseline-tiktok' },
   { value: 'threads', label: 'Threads', icon: 'ri:threads-line' },
 ];
-
-const formatAmount = (value) => {
-  if (!value || value === '') return '';
-
-  const cleanValue = value.toString().replace(/[^\d.]/g, '');
-  if (!cleanValue) return '';
-
-  const parts = cleanValue.split('.');
-  if (parts.length > 2) return `${parts[0]}.${parts.slice(1).join('')}`;
-
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(cleanValue);
-};
 
 const toFollowerCount = (value) => {
   const parsed = parseInt(String(value ?? '').replace(/[^0-9]/g, ''), 10);
@@ -370,8 +355,13 @@ const CampaignAgreementEdit = ({
 
   const platformLabel = PLATFORMS[selectedPlatform]?.label ?? 'Instagram';
 
+  const rawFollowerValue = removeNumericFormat(platformFollowerValue, undefined, {
+    thousandSeparator: ',',
+    decimalSeparator: '.',
+  });
+
   const effectiveFollowerCountForTier = canEditFollowerCount
-    ? Number(platformFollowerValue || 0) || Number(selectedPlatformFollower || 0)
+    ? Number(rawFollowerValue || 0) || Number(selectedPlatformFollower || 0)
     : Number(selectedPlatformFollower || 0);
 
   const liveTierData = useMemo(() => {
@@ -391,7 +381,8 @@ const CampaignAgreementEdit = ({
   // Matches the backend (resolveCampaignTierOrNull): the tier saved at approval stands, unless the
   // platform changes or a superadmin types a follower count. Without a saved tier, preview the live one.
   const isTierCorrection =
-    hasPlatformChanged || (isSuperAdmin && Number(platformFollowerValue || 0) > 0);
+    hasPlatformChanged || (isSuperAdmin && Number(rawFollowerValue || 0) > 0);
+
   const previewTierSource = tierData && !isTierCorrection ? tierData : liveTierData;
 
   const displayTierData = useMemo(
@@ -1095,6 +1086,7 @@ const CampaignAgreementEdit = ({
                   <Controller
                     name="platformFollowerCount"
                     control={control}
+
                     render={({ field }) => (
                       <NumericFormat
                         {...field}
@@ -1103,6 +1095,7 @@ const CampaignAgreementEdit = ({
                         thousandSeparator
                         decimalScale={0}
                         onValueChange={(value) => {
+                          field.onChange('platformFollowerCount', value.floatValue);
                           setValue('platformFollowerCount', value.floatValue, {
                             shouldValidate: true,
                             shouldDirty: true,
