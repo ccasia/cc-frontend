@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import PropTypes from 'prop-types';
 
 import Box from '@mui/material/Box';
 import Dialog from '@mui/material/Dialog';
@@ -26,7 +27,11 @@ import {
 // M / P / A / R / T -> tool id
 const TOOL_BY_KEY = Object.fromEntries(ANNOTATION_TOOLS.map((tool) => [tool.key, tool.id]));
 
-export default function SubmissionViewer() {
+/**
+ * variant 'dialog' (admin campaign tab): full-screen Dialog driven by viewerOpen.
+ * variant 'page' (review link): the same layout filling its container, always open.
+ */
+export default function SubmissionViewer({ variant = 'dialog' }) {
   const open = useCreatorSubmissionsStore((s) => s.viewerOpen);
   const panelWidth = useCreatorSubmissionsStore((s) => s.panelWidth);
   const annotationMode = useCreatorSubmissionsStore((s) => s.annotationMode);
@@ -84,23 +89,16 @@ export default function SubmissionViewer() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, annotationMode, discardPending, goLeft, goRight, prevCreator, nextCreator]);
 
-  return (
-    <Dialog
-      fullScreen
-      open={open}
-      onClose={closeSubmissionViewer}
-      // Esc leaves drawing mode (handled above) rather than closing the viewer
-      disableEscapeKeyDown={annotationMode}
-      PaperProps={{
-        sx: {
-          bgcolor: '#111113',
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: `minmax(0, 1fr) ${panelWidth}px` },
-          gridTemplateRows: { xs: 'minmax(0, 75svh) auto', md: 'minmax(0, 1fr)' },
-          overflowY: { xs: 'auto', md: 'hidden' },
-        },
-      }}
-    >
+  const layoutSx = {
+    bgcolor: '#111113',
+    display: 'grid',
+    gridTemplateColumns: { xs: '1fr', md: `minmax(0, 1fr) ${panelWidth}px` },
+    gridTemplateRows: { xs: 'minmax(0, 75svh) auto', md: 'minmax(0, 1fr)' },
+    overflowY: { xs: 'auto', md: 'hidden' },
+  };
+
+  const content = (
+    <>
       <ViewerMediaPane />
       <Box sx={{ position: 'relative', display: 'flex', minWidth: 0, minHeight: 0 }}>
         <PanelResizeHandle />
@@ -116,6 +114,27 @@ export default function SubmissionViewer() {
         onConfirm={confirmDrawingDiscard}
         onClose={cancelDrawingDiscard}
       />
+    </>
+  );
+
+  if (variant === 'page') {
+    return <Box sx={{ ...layoutSx, height: '100%', minHeight: 0 }}>{content}</Box>;
+  }
+
+  return (
+    <Dialog
+      fullScreen
+      open={open}
+      onClose={closeSubmissionViewer}
+      // Esc leaves drawing mode (handled above) rather than closing the viewer
+      disableEscapeKeyDown={annotationMode}
+      PaperProps={{ sx: layoutSx }}
+    >
+      {content}
     </Dialog>
   );
 }
+
+SubmissionViewer.propTypes = {
+  variant: PropTypes.oneOf(['dialog', 'page']),
+};

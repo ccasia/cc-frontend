@@ -1,5 +1,5 @@
-import PropTypes from 'prop-types';
 import { useState } from 'react';
+import PropTypes from 'prop-types';
 
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
@@ -9,8 +9,8 @@ import Typography from '@mui/material/Typography';
 import ScopeSwitch from './scope-switch';
 import PanelSummary from './panel-summary';
 import { FieldRow, FieldTile } from './field-row';
-import { useInsightOcrStore } from '../store/use-insight-ocr-store';
 import { BORDER, groupFields, combineFields } from '../constants';
+import { useInsightOcrStore } from '../store/use-insight-ocr-store';
 
 function EmptyText({ children }) {
   return (

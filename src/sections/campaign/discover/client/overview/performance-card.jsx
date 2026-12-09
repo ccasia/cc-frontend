@@ -2,8 +2,8 @@ import PropTypes from 'prop-types';
 
 import { Box, Stack, ButtonBase, Typography } from '@mui/material';
 
+import { goToTab, tabularNums, OverviewCard } from './parts';
 import { BLUE, delta, formatRate, compactNumber } from './stages';
-import { goToTab, OverviewCard, tabularNums } from './parts';
 
 export default function PerformanceCard({ performance }) {
   const previous = performance?.previous;

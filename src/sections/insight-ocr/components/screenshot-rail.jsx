@@ -9,8 +9,8 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Iconify from 'src/components/iconify';
 
 import ScreenshotDropzone from './screenshot-dropzone';
-import { useInsightOcrStore } from '../store/use-insight-ocr-store';
 import { useAddScreenshots } from '../hooks/use-add-screenshots';
+import { useInsightOcrStore } from '../store/use-insight-ocr-store';
 import { ACCENT, BORDER, BOX_COLOR, MAX_SCREENSHOTS } from '../constants';
 
 function StatusBadge({ result }) {

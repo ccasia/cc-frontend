@@ -4,8 +4,8 @@ import { m, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 import { Box, Stack, ButtonBase, Typography } from '@mui/material';
 
-import { COLORS, APP_SCREENS, compareVersions } from '../utils';
 import { SoftDialog, ForceScreen } from './app-screens';
+import { COLORS, APP_SCREENS, compareVersions } from '../utils';
 
 // Live preview of what each group of users sees in the app
 export default function PhonePreview({ minimumVersion, latestVersion, message }) {
@@ -27,7 +27,7 @@ export default function PhonePreview({ minimumVersion, latestVersion, message })
         ]
       : []),
   ];
-  const caption = options.find((option) => option.key === screen).caption;
+  const {caption} = options.find((option) => option.key === screen);
 
   return (
     <Stack spacing={1.5} alignItems="center">

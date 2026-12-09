@@ -6,7 +6,7 @@ import FormHelperText from '@mui/material/FormHelperText';
 
 // ----------------------------------------------------------------------
 
-export default function RHFCode({ name, ...other }) {
+export default function RHFCode({ name, TextFieldsProps, ...other }) {
   const { control } = useFormContext();
 
   return (
@@ -20,9 +20,11 @@ export default function RHFCode({ name, ...other }) {
             autoFocus
             gap={1.5}
             length={6}
+            // Callers' field props add to these, so the error state stays
             TextFieldsProps={{
               error: !!error,
               placeholder: '-',
+              ...TextFieldsProps,
             }}
             {...other}
           />
@@ -40,4 +42,5 @@ export default function RHFCode({ name, ...other }) {
 
 RHFCode.propTypes = {
   name: PropTypes.string,
+  TextFieldsProps: PropTypes.object,
 };

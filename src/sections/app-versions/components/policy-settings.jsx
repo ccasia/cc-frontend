@@ -6,8 +6,8 @@ import { alpha, darken, keyframes } from '@mui/material/styles';
 import Iconify from 'src/components/iconify';
 
 import Pill from './pill';
-import InfoTooltip, { TooltipContent } from './info-tooltip';
 import VersionStat from './version-stat';
+import InfoTooltip, { TooltipContent } from './info-tooltip';
 import { ICONS, COLORS, APP_SCREENS, PLATFORM_META, normalizeVersion } from '../utils';
 
 const STORE_BLUE = '#1340FF';

@@ -4,6 +4,7 @@ import { enqueueSnackbar } from 'notistack';
 import axiosInstance, { endpoints } from 'src/utils/axios';
 
 import useViewerData from './use-viewer-data';
+import { useViewerSource } from '../viewer-source';
 import { captionHistoryKey } from './use-caption-history';
 import {
   setCaptionDraft,
@@ -25,7 +26,9 @@ export default function useCaptionEditor(submission) {
 
   const savedCaption = submission?.caption || '';
   // Only videos carry a caption; photos and raw footage are reviewed without one
+  const { adminReview } = useViewerSource().useCapabilities();
   const canEdit =
+    adminReview &&
     submission?.submissionType?.type === 'VIDEO' &&
     CAPTION_EDITABLE_STATUSES.includes(submission?.status);
   const isDirty = captionDraft !== null && captionDraft.trim() !== savedCaption.trim();

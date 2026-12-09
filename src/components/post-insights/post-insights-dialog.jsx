@@ -7,8 +7,8 @@ import Link from '@mui/material/Link';
 import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Button from '@mui/material/Button';
-import Tooltip from '@mui/material/Tooltip';
 import Dialog from '@mui/material/Dialog';
+import Tooltip from '@mui/material/Tooltip';
 import ButtonBase from '@mui/material/ButtonBase';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
@@ -29,17 +29,17 @@ import InsightsValues from './insights-values';
 import InsightsDropzone from './insights-dropzone';
 import LowerMetricsDialog from './lower-metrics-dialog';
 import RemoveScreenshotDialog from './remove-screenshot-dialog';
+import { useAddPostInsightScreenshots, useRemovePostInsightScreenshot } from './use-post-insights';
 import {
   PLATFORMS,
   joinNames,
-  postPlatform,
   countUnread,
   lastAddedAt,
+  postPlatform,
   uploaderNames,
   toDisplayFields,
   screenshotUploader,
 } from './utils';
-import { useAddPostInsightScreenshots, useRemovePostInsightScreenshot } from './use-post-insights';
 
 const BLUE = '#1340FF';
 

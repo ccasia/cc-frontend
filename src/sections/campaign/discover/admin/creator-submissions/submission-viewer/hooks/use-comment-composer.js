@@ -1,10 +1,7 @@
 import { useEffect } from 'react';
 import { enqueueSnackbar } from 'notistack';
 
-import axiosInstance, { endpoints } from 'src/utils/axios';
-
-import { useAuthContext } from 'src/auth/hooks';
-
+import { useViewerSource } from '../viewer-source';
 import useCommentThread from './use-comment-thread';
 import useDisplayDuration from './use-display-duration';
 import { revealComment, formatTimestamp, getUnsentFeedback } from '../utils';
@@ -20,9 +17,12 @@ import {
   useCreatorSubmissionsStore,
 } from '../../store/use-creator-submissions-store';
 
-// Same key as the legacy admin panel, so an unsent draft survives closing either UI
-const draftKeyFor = (userId, submissionId, videoId) =>
-  `draft_feedback_admin_${userId}_${submissionId}_${videoId}`;
+// Same key as the legacy admin panel, so an unsent draft survives closing either UI.
+// A review-link visitor may not have given their name yet, so theirs isn't keyed by user.
+const draftKeyFor = (source, userId, submissionId, videoId) =>
+  source.mode === 'reviewLink'
+    ? `draft_feedback_review_${submissionId}_${videoId}`
+    : `draft_feedback_admin_${userId}_${submissionId}_${videoId}`;
 
 const readDraft = (key) => {
   try {
@@ -46,10 +46,11 @@ const writeDraft = (key, value) => {
  * posting saves it as a SubmissionComment at that timestamp. Drafts persist per upload.
  */
 export default function useCommentComposer(submission) {
-  const { user } = useAuthContext();
+  const source = useViewerSource();
+  const user = source.useCurrentUser();
   const isVideo = submission.submissionType?.type === 'VIDEO';
   const { videoId, comments, commentsMutate } = useCommentThread(submission);
-  const draftKey = draftKeyFor(user?.id, submission.id, videoId);
+  const draftKey = draftKeyFor(source, user?.id, submission.id, videoId);
 
   const draft = useCreatorSubmissionsStore((s) => s.feedbackDraft);
   const currentTime = useCreatorSubmissionsStore((s) => s.currentTime);
@@ -111,10 +112,12 @@ export default function useCommentComposer(submission) {
       return true;
     }
     if (sending) return false;
+    // Review link: asks for name + email the first time, then carries on
+    if (!(await source.ensureIdentity())) return false;
 
     setFeedbackSending(true);
     try {
-      const { data } = await axiosInstance.post(endpoints.submission.v4.comments(submission.id), {
+      const { data } = await source.createComment(submission.id, {
         text,
         videoId,
         ...(isVideo && { timestamp: formatTimestamp(draftTime) }),

@@ -9,6 +9,7 @@ import { useResponsive } from 'src/hooks/use-responsive';
 import Iconify from 'src/components/iconify';
 import { AnnotationCanvas, AnnotationToolbar } from 'src/components/video-annotation';
 
+import { useViewerSource } from '../viewer-source';
 import useViewerData from '../hooks/use-viewer-data';
 import useReleaseMedia from '../hooks/use-release-media';
 import useSettledValue from '../hooks/use-settled-value';
@@ -788,6 +789,8 @@ export default function ViewerMediaPane() {
   const { creators, creator, creatorIndex, submission, submissionIndex, pendingTotal } =
     useViewerData();
   const { goToSubmission, goLeft, goRight, prevCreator, nextCreator } = useViewerNavigation();
+  // Review link: one submission on its own page, so no top bar, closing or other creators
+  const { navigate } = useViewerSource().useCapabilities();
 
   usePreloadNeighbours();
   // Scopes the strip's sliding highlight (same pattern as the cards' SubmissionList)
@@ -809,64 +812,66 @@ export default function ViewerMediaPane() {
       ref={paneRef}
       sx={{ minWidth: 0, minHeight: 0, color: 'common.white', overscrollBehavior: 'contain' }}
     >
-      {/* Top bar */}
-      <Stack
-        direction="row"
-        alignItems="center"
-        gap={1.75}
-        sx={{ height: 60, px: 2.5, flexShrink: 0 }}
-      >
-        <IconButton onClick={closeSubmissionViewer} sx={darkButtonSx}>
-          <Iconify icon="eva:close-fill" width={18} />
-        </IconButton>
-
-        <Stack sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 500 }}>
-            {submission?.campaign?.name}
-          </Typography>
-          <Typography noWrap sx={{ fontSize: 12, color: '#8A8A92' }}>
-            Creator {creatorIndex + 1} of {creators.length} · {pendingTotal} need action
-          </Typography>
-        </Stack>
-
+      {/* Top bar: in-app only; the review link page has its own header with the campaign */}
+      {navigate && (
         <Stack
           direction="row"
           alignItems="center"
-          gap={1.5}
-          sx={{
-            ml: 'auto',
-            display: { xs: 'none', md: 'flex' },
-            fontFamily: 'monospace',
-            fontSize: 11,
-            color: '#6E6E76',
-          }}
+          gap={1.75}
+          sx={{ height: 60, px: 2.5, flexShrink: 0 }}
         >
-          {getShortcuts(submission).map(([keys, label]) => (
-            <Box key={label} component="span">
-              <Box
-                component="span"
-                sx={{
-                  border: '1px solid #2E2E34',
-                  borderRadius: 0.625,
-                  px: 0.75,
-                  py: 0.25,
-                  mr: 0.75,
-                  color: '#9A9AA2',
-                }}
-              >
-                {keys}
-              </Box>
-              {label}
-            </Box>
-          ))}
-        </Stack>
+          <IconButton onClick={closeSubmissionViewer} sx={darkButtonSx}>
+            <Iconify icon="eva:close-fill" width={18} />
+          </IconButton>
 
-        <CreatorNavButtons
-          direction="row"
-          sx={{ ml: 'auto', flexShrink: 0, display: { xs: 'flex', md: 'none' } }}
-        />
-        <CopyMediaLink />
-      </Stack>
+          <Stack sx={{ minWidth: 0 }}>
+            <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 500 }}>
+              {submission?.campaign?.name}
+            </Typography>
+            <Typography noWrap sx={{ fontSize: 12, color: '#8A8A92' }}>
+              Creator {creatorIndex + 1} of {creators.length} · {pendingTotal} need action
+            </Typography>
+          </Stack>
+
+          <Stack
+            direction="row"
+            alignItems="center"
+            gap={1.5}
+            sx={{
+              ml: 'auto',
+              display: { xs: 'none', md: 'flex' },
+              fontFamily: 'monospace',
+              fontSize: 11,
+              color: '#6E6E76',
+            }}
+          >
+            {getShortcuts(submission).map(([keys, label]) => (
+              <Box key={label} component="span">
+                <Box
+                  component="span"
+                  sx={{
+                    border: '1px solid #2E2E34',
+                    borderRadius: 0.625,
+                    px: 0.75,
+                    py: 0.25,
+                    mr: 0.75,
+                    color: '#9A9AA2',
+                  }}
+                >
+                  {keys}
+                </Box>
+                {label}
+              </Box>
+            ))}
+          </Stack>
+
+          <CreatorNavButtons
+            direction="row"
+            sx={{ ml: 'auto', flexShrink: 0, display: { xs: 'flex', md: 'none' } }}
+          />
+          <CopyMediaLink />
+        </Stack>
+      )}
 
       {/* Media + creator navigation */}
       {/* Equal padding on both sides keeps the media centred; buttons sit inside the right padding */}
@@ -876,6 +881,8 @@ export default function ViewerMediaPane() {
           flex: 1,
           minHeight: 0,
           px: { xs: 2, md: `${STAGE_SIDE}px` },
+          // No top bar on the review link: keep the media off the page header
+          pt: navigate ? 0 : 2.5,
           overscrollBehavior: 'contain',
         }}
       >
@@ -893,15 +900,17 @@ export default function ViewerMediaPane() {
           {submission && <ViewerMedia submission={submission} />}
         </Box>
 
-        <CreatorNavButtons
-          sx={{
-            position: 'absolute',
-            right: NAV_GAP,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            display: { xs: 'none', md: 'flex' },
-          }}
-        />
+        {navigate && (
+          <CreatorNavButtons
+            sx={{
+              position: 'absolute',
+              right: NAV_GAP,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              display: { xs: 'none', md: 'flex' },
+            }}
+          />
+        )}
       </Box>
 
       {/* Asset strip */}
