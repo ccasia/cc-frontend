@@ -1,4 +1,5 @@
 import PropTypes from 'prop-types';
+import { useRef, useEffect } from 'react';
 
 import { Box, Chip, Stack, Button, Avatar, Tooltip, Typography, IconButton } from '@mui/material';
 
@@ -10,6 +11,7 @@ import {
   CARD_BG,
   MUTED_GREY,
   BORDER_GREY,
+  formatPrice,
   ACTION_BUTTON_SX,
   PRIMARY_BUTTON_SX,
   formatFollowerCount,
@@ -18,7 +20,7 @@ import {
 // Blue uppercase micro-label over a serif numeral: the house stat pattern
 // (mirrors StatItem in discovery-tool/CreatorCard).
 const StatItem = ({ label, value }) => (
-  <Box sx={{ flex: '0 0 auto' }}>
+  <Box sx={{ flex: '0 0 auto', minWidth: 0 }}>
     <Typography
       component="span"
       sx={{
@@ -39,6 +41,9 @@ const StatItem = ({ label, value }) => (
         fontSize: 20,
         fontWeight: 400,
         lineHeight: '24px',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
       }}
     >
       {value}
@@ -55,33 +60,77 @@ const formatEngagementRate = (rate) =>
   rate == null || !Number.isFinite(Number(rate)) ? '—' : `${Number(rate).toFixed(2)}%`;
 
 /**
- * One creator from the Meta Discovery API.
- * `creator` mixes Meta fields (username, biography, badges) with our local
+ * One sourced creator, Instagram (Meta Discovery API) or TikTok (TikTok One).
+ * Instagram rows mix Meta fields (username, biography, badges) with our local
  * annotations (sourcedCreatorId, shortlistedInListIds, canMessage, followers,
- * avgLikes/avgViews/engagementRate computed from recent media).
+ * avgLikes/avgViews/engagementRate computed from recent media). TikTok rows
+ * carry medianViews, creatorPrice and contentLabels, and have no messaging.
  */
-export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleShortlist, onMessage }) {
+export default function SourcingCreatorCard({
+  creator,
+  onOpenDetail,
+  onToggleShortlist,
+  onMessage,
+  onVisible,
+  statsLoading = false,
+}) {
+  const cardRef = useRef(null);
+
+  // Ask for stats once the card is mostly on screen.
+  useEffect(() => {
+    const node = cardRef.current;
+    if (!onVisible || !node || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        observer.disconnect();
+        onVisible(creator);
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [onVisible, creator]);
+
   const {
+    platform,
     username,
+    displayName,
     biography,
     country,
     is_account_verified: isVerified,
-    profile_picture_url: profilePictureUrl,
+    profile_picture_url: profilePictureUrlRaw,
+    profilePictureUrl: profilePictureUrlCamel,
     badges,
     category,
     followers,
     engagementRate,
+    medianViews,
+    creatorPrice,
+    creatorPriceCurrency,
+    likesCount,
+    videosCount,
+    contentLabels = [],
     onboarded_status: onboardedStatus,
     canMessage,
     shortlistedInListIds = [],
   } = creator;
 
+  const isTikTok = platform === 'tiktok';
+  // Shortlist rows come back camelCased; search rows use Meta's snake_case.
+  const profilePictureUrl = profilePictureUrlRaw || profilePictureUrlCamel;
   const isShortlisted = shortlistedInListIds.length > 0;
   const badgeList = Array.isArray(badges) ? badges : [];
+  const chips = isTikTok ? contentLabels : badgeList;
+  const subtitle = isTikTok
+    ? [displayName, country].filter(Boolean).join(' · ') || 'TikTok creator'
+    : [category, country].filter(Boolean).join(' · ') || 'Instagram creator';
+  const pending = (value) => (statsLoading ? '…' : value);
   const isOnboarded = String(onboardedStatus || '').toLowerCase() === 'onboarded';
 
   return (
     <Box
+      ref={cardRef}
       onClick={() => onOpenDetail(creator)}
       sx={{
         display: 'flex',
@@ -129,7 +178,11 @@ export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleSho
             )}
           </Stack>
           <Stack direction="row" spacing={0.5} alignItems="center" sx={{ minWidth: 0 }}>
-            <Iconify icon="mdi:instagram" width={12} color={ONYX} />
+            <Iconify
+              icon={isTikTok ? 'ic:baseline-tiktok' : 'mdi:instagram'}
+              width={12}
+              color={ONYX}
+            />
             <Typography
               sx={{
                 color: ONYX,
@@ -140,7 +193,7 @@ export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleSho
                 whiteSpace: 'nowrap',
               }}
             >
-              {[category, country].filter(Boolean).join(' · ') || 'Instagram creator'}
+              {subtitle}
             </Typography>
           </Stack>
         </Box>
@@ -155,7 +208,9 @@ export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleSho
             }}
           >
             <Iconify
-              icon={isShortlisted ? 'material-symbols:bookmark' : 'material-symbols:bookmark-outline'}
+              icon={
+                isShortlisted ? 'material-symbols:bookmark' : 'material-symbols:bookmark-outline'
+              }
               width={20}
               sx={{ color: isShortlisted ? BLUE : MUTED_GREY }}
             />
@@ -163,18 +218,32 @@ export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleSho
         </Tooltip>
       </Stack>
 
-      <Stack direction="row" alignItems="flex-end" sx={{ columnGap: 2 }}>
-        <StatItem label="FOLLOWERS" value={formatFollowerCount(followers)} />
-        <StatItem label="ENGAGEMENT RATE" value={formatEngagementRate(engagementRate)} />
-        <Box sx={{ flex: '1 1 auto' }} />
-        {isOnboarded && (
-          <Typography
-            sx={{ color: MUTED_GREY, fontSize: 10, fontWeight: 600, lineHeight: '24px' }}
-          >
-            MARKETPLACE
-          </Typography>
-        )}
-      </Stack>
+      {isTikTok ? (
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1.25 }}>
+          <StatItem label="FOLLOWERS" value={formatFollowerCount(followers)} />
+          <StatItem label="MEDIAN VIEWS" value={pending(formatFollowerCount(medianViews))} />
+          <StatItem label="ENGAGEMENT RATE" value={pending(formatEngagementRate(engagementRate))} />
+          <StatItem
+            label="STARTING PRICE"
+            value={pending(formatPrice(creatorPrice, creatorPriceCurrency))}
+          />
+          <StatItem label="TOTAL LIKES" value={formatFollowerCount(likesCount)} />
+          <StatItem label="VIDEOS" value={formatFollowerCount(videosCount)} />
+        </Box>
+      ) : (
+        <Stack direction="row" alignItems="flex-end" sx={{ columnGap: 2 }}>
+          <StatItem label="FOLLOWERS" value={formatFollowerCount(followers)} />
+          <StatItem label="ENGAGEMENT RATE" value={formatEngagementRate(engagementRate)} />
+          <Box sx={{ flex: '1 1 auto' }} />
+          {isOnboarded && (
+            <Typography
+              sx={{ color: MUTED_GREY, fontSize: 10, fontWeight: 600, lineHeight: '24px' }}
+            >
+              MARKETPLACE
+            </Typography>
+          )}
+        </Stack>
+      )}
 
       <Typography
         sx={{
@@ -188,12 +257,17 @@ export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleSho
           minHeight: 32,
         }}
       >
-        {biography || 'No bio available.'}
+        {statsLoading && 'Loading stats from TikTok…'}
+        {!statsLoading &&
+          (biography ||
+            (isTikTok && engagementRate == null
+              ? 'Open the profile to load engagement, median views and audience.'
+              : 'No bio available.'))}
       </Typography>
 
-      {badgeList.length > 0 && (
+      {chips.length > 0 && (
         <Stack direction="row" sx={{ columnGap: 0.625, rowGap: 0.75, flexWrap: 'wrap' }}>
-          {badgeList.slice(0, 3).map((badge) => (
+          {chips.slice(0, 3).map((badge) => (
             <Chip
               key={String(badge)}
               label={String(badge)}
@@ -222,27 +296,29 @@ export default function SourcingCreatorCard({ creator, onOpenDetail, onToggleSho
         >
           View Profile
         </Button>
-        <Tooltip
-          title={
-            canMessage
-              ? ''
-              : 'Not messageable: creator is not onboarded, has over 250K followers, or opted out'
-          }
-        >
-          <span>
-            <Button
-              type="button"
-              disabled={!canMessage}
-              onClick={(event) => {
-                event.stopPropagation();
-                onMessage(creator);
-              }}
-              sx={PRIMARY_BUTTON_SX}
-            >
-              Message
-            </Button>
-          </span>
-        </Tooltip>
+        {!isTikTok && (
+          <Tooltip
+            title={
+              canMessage
+                ? ''
+                : 'Not messageable: creator is not onboarded, has over 250K followers, or opted out'
+            }
+          >
+            <span>
+              <Button
+                type="button"
+                disabled={!canMessage}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onMessage(creator);
+                }}
+                sx={PRIMARY_BUTTON_SX}
+              >
+                Message
+              </Button>
+            </span>
+          </Tooltip>
+        )}
       </Stack>
     </Box>
   );
@@ -253,4 +329,6 @@ SourcingCreatorCard.propTypes = {
   onOpenDetail: PropTypes.func.isRequired,
   onToggleShortlist: PropTypes.func.isRequired,
   onMessage: PropTypes.func.isRequired,
+  onVisible: PropTypes.func,
+  statsLoading: PropTypes.bool,
 };
