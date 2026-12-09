@@ -355,7 +355,7 @@ const CampaignAgreementEdit = ({
 
   const platformLabel = PLATFORMS[selectedPlatform]?.label ?? 'Instagram';
 
-  const rawFollowerValue = removeNumericFormat(platformFollowerValue, undefined, {
+  const rawFollowerValue = removeNumericFormat(String(platformFollowerValue ?? ''), undefined, {
     thousandSeparator: ',',
     decimalSeparator: '.',
   });
@@ -1096,7 +1096,7 @@ const CampaignAgreementEdit = ({
                         decimalScale={0}
                         onValueChange={(value) => {
                           field.onChange('platformFollowerCount', value.floatValue);
-                          setValue('platformFollowerCount', value.floatValue, {
+                          setValue('platformFollowerCount', value.floatValue ?? '', {
                             shouldValidate: true,
                             shouldDirty: true,
                           });
