@@ -20,11 +20,11 @@ import { METRIC_ICONS } from 'src/sections/insight-ocr/constants';
 import {
   groupIcon,
   joinNames,
-  formatDuration,
   groupTitle,
   fieldLabel,
   lastAddedAt,
   uploaderNames,
+  formatDuration,
   toDisplayFields,
   groupPlatformFields,
 } from './utils';

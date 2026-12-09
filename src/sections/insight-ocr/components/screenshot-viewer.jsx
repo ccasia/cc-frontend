@@ -7,10 +7,10 @@ import Alert from '@mui/material/Alert';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 
-import { useInsightOcrStore } from '../store/use-insight-ocr-store';
 import ViewerHeader from './viewer-header';
-import { BOX_COLOR, toBoxStyle, BOX_PADDING, BOX_ACTIVE_COLOR } from '../constants';
 import { useSnappedFields } from '../hooks/use-snapped-fields';
+import { useInsightOcrStore } from '../store/use-insight-ocr-store';
+import { BOX_COLOR, toBoxStyle, BOX_PADDING, BOX_ACTIVE_COLOR } from '../constants';
 
 const scan = keyframes`
   from { top: 0%; }

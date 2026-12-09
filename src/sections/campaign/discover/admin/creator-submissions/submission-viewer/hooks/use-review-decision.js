@@ -1,8 +1,10 @@
+import { createElement } from 'react';
 import { enqueueSnackbar } from 'notistack';
 
 import axiosInstance, { endpoints } from 'src/utils/axios';
 
 import useViewerData from './use-viewer-data';
+import { CopyReviewLinkAction } from '../../review-link/ReviewLinkButtons';
 import {
   setPendingDecision,
   useCreatorSubmissionsStore,
@@ -37,13 +39,13 @@ export default function useReviewDecision(submission) {
   const canApprove = isAdminsTurn;
   const canSendToCreator = isAdminsTurn;
 
-  const run = async (kind, request, successMessage) => {
+  const run = async (kind, request, successMessage, snackbarOptions = {}) => {
     if (pending) return false;
     setPendingDecision(kind);
     try {
       await request();
       await mutateSubmissions();
-      enqueueSnackbar(successMessage, { variant: 'success' });
+      enqueueSnackbar(successMessage, { variant: 'success', ...snackbarOptions });
       return true;
     } catch (error) {
       enqueueSnackbar(error?.message || 'Something went wrong, please try again', {
@@ -65,7 +67,13 @@ export default function useReviewDecision(submission) {
               submissionId: submission.id,
               action: 'approve',
             }),
-      'Sent to client'
+      'Sent to client',
+      {
+        // Lingers so CS can grab the link to pass on to the client
+        autoHideDuration: 8000,
+        action: (snackbarId) =>
+          createElement(CopyReviewLinkAction, { submissionId: submission.id, snackbarId }),
+      }
     );
 
   const approve = () =>

@@ -14,8 +14,8 @@ import FormProvider, { RHFTextField } from 'src/components/hook-form';
 
 import { LIP_BUTTON_SX } from 'src/sections/release-notes/constants';
 
-import SwapIn from './swap-in';
 import Pill from './pill';
+import SwapIn from './swap-in';
 import PolicyBody from './policy-body';
 import SettingRow from './setting-row';
 import RHFVersionField from './rhf-version-field';
@@ -227,7 +227,7 @@ export default function PlatformPolicyForm({ policy, layout, onDone }) {
 
               <SettingRow
                 label="Message"
-                description={`Optional. Replaces the text on both update screens. Leave empty to keep the default.`}
+                description="Optional. Replaces the text on both update screens. Leave empty to keep the default."
               >
                 <RHFTextField
                   name="message"

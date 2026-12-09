@@ -42,11 +42,11 @@ import ConfirmPublishDialog from './confirm-publish-dialog';
 import { StepOpenedProvider } from './components/section-in';
 import useBottomOverlap from './components/use-bottom-overlap';
 import { getCreditLimitError } from './utils/campaign-credits';
+import LiveStepProgress from './components/live-step-progress';
+import { StepProgressCompact } from './components/step-progress';
 import useCampaignDraftAutosave from './hooks/use-campaign-draft-autosave';
 import { diffUserContent, diffFromBaseline } from './utils/has-user-content';
 import { markPublished } from '../discover/admin/store/use-published-campaign';
-import LiveStepProgress from './components/live-step-progress';
-import { StepProgressCompact } from './components/step-progress';
 import { registerFailedNext, resetCampaignCreate } from './store/use-campaign-create-store';
 import {
   isInFrontSection,

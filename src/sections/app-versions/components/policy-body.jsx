@@ -3,9 +3,9 @@ import PropTypes from 'prop-types';
 import { Box, Stack, Divider } from '@mui/material';
 
 import Section from './section';
+import { COLORS } from '../utils';
 import PhonePreview from './phone-preview';
 import VersionRuler from './version-ruler';
-import { COLORS } from '../utils';
 
 // Page layout: one Versions card on the left (status, ruler, then rows or fields), sticky phone preview on the right
 export default function PolicyBody({

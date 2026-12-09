@@ -16,8 +16,8 @@ import {
   secondaryObjectivesByPrimary,
 } from 'src/contants/campaign-objectives';
 
-import FormProvider from 'src/components/hook-form/form-provider';
 import { RHFTextField } from 'src/components/hook-form';
+import FormProvider from 'src/components/hook-form/form-provider';
 
 import ChipSelect from 'src/sections/campaign/create/components/chip-select';
 import { helperTextSx } from 'src/sections/campaign/create/components/field-styles';

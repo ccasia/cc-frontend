@@ -2,6 +2,7 @@ import { enqueueSnackbar } from 'notistack';
 
 import axiosInstance, { endpoints } from 'src/utils/axios';
 
+import { useViewerSource } from '../viewer-source';
 import useCommentThread from './use-comment-thread';
 import { revealComment, isCommentResolved, extractLeadingTimestamp } from '../utils';
 import {
@@ -31,6 +32,7 @@ const updateInThread = (comments, commentId, changes) =>
   });
 
 export default function useCommentActions(submission) {
+  const source = useViewerSource();
   const { videoId, commentsMutate, currentUser } = useCommentThread(submission);
 
   const fail = (message) => enqueueSnackbar(message, { variant: 'error' });
@@ -38,8 +40,9 @@ export default function useCommentActions(submission) {
   const reply = async (parentId, input) => {
     const { timestamp, text } = extractLeadingTimestamp(input.trim());
     if (!text) return false;
+    if (!(await source.ensureIdentity())) return false;
     try {
-      const { data } = await axiosInstance.post(endpoints.submission.v4.comments(submission.id), {
+      const { data } = await source.createComment(submission.id, {
         text,
         videoId,
         parentId,
@@ -134,7 +137,7 @@ export default function useCommentActions(submission) {
       commentId,
       setTimeout(async () => {
         try {
-          await axiosInstance.delete(endpoints.submission.v4.deleteComment(commentId));
+          await source.deleteOwnComment(commentId);
         } catch (error) {
           fail('Failed to delete comment');
         }

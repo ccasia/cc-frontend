@@ -7,6 +7,7 @@ import { useSubmissionComments } from 'src/hooks/use-submission-comments';
 import Iconify from 'src/components/iconify';
 import { VideoToolbar, VIDEO_FRAME_ATTR, videoToolbarButtonSx } from 'src/components/video-toolbar';
 
+import { useViewerSource } from '../viewer-source';
 import { needsAction, getCommentVideoId } from '../utils';
 import useDisplayDuration from '../hooks/use-display-duration';
 import {
@@ -31,6 +32,7 @@ export default function VideoControls({ submission }) {
   const currentTime = useCreatorSubmissionsStore((s) => s.currentTime);
   const versionIndex = useCreatorSubmissionsStore((s) => s.versionIndex);
   const duration = useDisplayDuration(submission);
+  const source = useViewerSource();
 
   // Only creator videos have timestamped feedback (raw footage doesn't)
   const isVideoSubmission = submission.submissionType?.type === 'VIDEO';
@@ -38,12 +40,15 @@ export default function VideoControls({ submission }) {
     isVideoSubmission ? submission.id : null,
     getCommentVideoId(submission, versionIndex),
     // Same cache entry as the review thread, so the dots update with it
-    { includeDeleted: true }
+    { includeDeleted: true, baseUrl: source.commentsUrl(submission.id) }
   );
 
-  // Same rule as the review composer, the only place a drawing can be posted:
-  // the latest upload of a video that's waiting on an admin (link checks have no composer)
+  // Same rule as the review composer, the only place a drawing can be posted: the latest
+  // upload of a video that's waiting on an admin (link checks have no composer). Review-link
+  // visitors (clients) don't draw for now; they comment only
+  const { adminReview } = source.useCapabilities();
   const canDraw =
+    adminReview &&
     isVideoSubmission &&
     versionIndex === 0 &&
     needsAction(submission.status) &&
