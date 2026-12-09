@@ -139,3 +139,63 @@ export const formatFollowerCount = (count) => {
   if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
   return String(value);
 };
+
+// ─── TikTok One Creator Marketplace filter values ────────────────────────────
+// TikTok only accepts country codes from one regional group per search.
+export const TT_COUNTRY_OPTIONS = [
+  { value: 'MY', label: 'Malaysia', region: 'other' },
+  { value: 'SG', label: 'Singapore', region: 'other' },
+  { value: 'ID', label: 'Indonesia', region: 'other' },
+  { value: 'TH', label: 'Thailand', region: 'other' },
+  { value: 'PH', label: 'Philippines', region: 'other' },
+  { value: 'VN', label: 'Vietnam', region: 'other' },
+  { value: 'TW', label: 'Taiwan', region: 'other' },
+  { value: 'JP', label: 'Japan', region: 'other' },
+  { value: 'KR', label: 'South Korea', region: 'other' },
+  { value: 'AU', label: 'Australia', region: 'other' },
+  { value: 'AE', label: 'United Arab Emirates', region: 'other' },
+  { value: 'SA', label: 'Saudi Arabia', region: 'other' },
+  { value: 'US', label: 'United States', region: 'us' },
+  { value: 'GB', label: 'United Kingdom', region: 'europe' },
+  { value: 'DE', label: 'Germany', region: 'europe' },
+  { value: 'FR', label: 'France', region: 'europe' },
+];
+
+export const TT_FOLLOWER_AGES = ['18-24', '25-34', '35-44', '45-54', '55+'].map((value) => ({
+  value,
+  label: value,
+}));
+
+export const TT_GENDER_RATIOS = [
+  { value: 'FEMALE_50', label: 'Over 50% female' },
+  { value: 'FEMALE_70', label: 'Over 70% female' },
+  { value: 'MALE_50', label: 'Over 50% male' },
+  { value: 'MALE_70', label: 'Over 70% male' },
+];
+
+export const TT_CREATOR_FLAGS = [
+  { value: 'highlyResponsive', label: 'Highly responsive' },
+  { value: 'highlyActive', label: 'Highly active' },
+  { value: 'highPotentialToDriveSales', label: 'Drives sales' },
+  { value: 'highQualityContentCreator', label: 'High-quality content' },
+];
+
+export const TT_SORT_OPTIONS = [
+  { value: 'RELEVANCE', label: 'Relevance' },
+  { value: 'FOLLOWERS', label: 'Followers' },
+  { value: 'MEDIAN_VIEWS', label: 'Median views' },
+  { value: 'ENGAGEMENT_RATE', label: 'Engagement rate' },
+];
+
+export const TT_CREATOR_LABEL_NAMES = {
+  HIGHLY_RESPONSIVE: 'Highly responsive',
+  HIGHLY_ACTIVE: 'Highly active',
+  HIGH_POTENTIAL_TO_DRIVE_SALES: 'Drives sales',
+  HIGH_QUALITY_CONTENT_CREATOR: 'High-quality content',
+};
+
+export const formatEngagementRate = (rate) =>
+  rate == null || !Number.isFinite(Number(rate)) ? '—' : `${Number(rate).toFixed(2)}%`;
+
+export const formatPrice = (amount, currency) =>
+  amount == null ? '—' : `${currency || 'USD'} ${Number(amount).toLocaleString()}`;

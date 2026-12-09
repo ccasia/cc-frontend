@@ -500,6 +500,11 @@ export const endpoints = {
     conversations: '/api/sourcing/conversations',
     conversationMessages: (conversationId) =>
       `/api/sourcing/conversations/${conversationId}/messages`,
+    tiktokCreators: '/api/sourcing/tiktok/creators',
+    tiktokCreatorDetail: (handle) => `/api/sourcing/tiktok/creators/${encodeURIComponent(handle)}`,
+    tiktokCreatorStats: (handle) =>
+      `/api/sourcing/tiktok/creators/${encodeURIComponent(handle)}/stats`,
+    tiktokLabels: '/api/sourcing/tiktok/labels',
   },
   reimbursement: {
     root: '/api/reimbursements',
