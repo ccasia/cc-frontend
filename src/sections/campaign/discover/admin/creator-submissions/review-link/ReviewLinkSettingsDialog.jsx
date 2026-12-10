@@ -130,23 +130,22 @@ PassphraseField.propTypes = {
 };
 
 /**
- * Who can do what on a submission's review link, and turning it off. Settings save as they're
- * changed. Anyone with an active link can view; acting asks for a name + email, confirmed with a
- * code sent to that email.
+ * A creator's review link settings in the campaign, reached through one of their submissions:
+ * who can do what on all of their links, one passphrase for them all, and turning them all off.
+ * Settings save as they're changed. Copying a link is per submission (the button on each row).
+ * Anyone with a live link can view; acting asks for a name + email, confirmed with a code sent
+ * to that email.
  */
-export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }) {
+export default function ReviewLinkSettingsDialog({ submissionId, creatorName, open, onClose }) {
   const hasClient = useCreatorSubmissionsStore((s) => s.campaignHasClient);
-  const { link, isPending, error, create, update, revoke } = useReviewLinkSettings(
-    submissionId,
-    open
-  );
+  const { state, isPending, error, update, revoke } = useReviewLinkSettings(submissionId, open);
   const [editingPassphrase, setEditingPassphrase] = useState(false);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
 
-  const active = Boolean(link?.url);
-  const busy = update.isPending || revoke.isPending || create.isPending;
-
-  const copyUrl = () => copyText(link.url, 'Review link');
+  const settings = state?.settings;
+  const activeLinks = state?.activeLinks ?? 0;
+  const busy = update.isPending || revoke.isPending;
+  const whose = creatorName ? `${creatorName}'s` : "this creator's";
 
   const savePassphrase = (passphrase) =>
     update.mutate({ passphrase }, { onSuccess: () => setEditingPassphrase(false) });
@@ -164,53 +163,23 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
       </Stack>
     );
   } else if (error) {
-    content = <Alert severity="error">{error.message || 'Could not load the review link'}</Alert>;
-  } else if (!active) {
     content = (
-      <Stack gap={2} alignItems="flex-start">
-        <Typography variant="body2" color="text.secondary">
-          {link?.revokedAt
-            ? 'This link was turned off. A new link gets a new address. The old one stays off.'
-            : 'No review link yet. Create one to share this submission with the client, no login needed.'}
-        </Typography>
-        <CtaButton disabled={create.isPending} onClick={() => create.mutate()}>
-          {create.isPending && 'Creating…'}
-          {!create.isPending && (link?.revokedAt ? 'Create a new link' : 'Create link')}
-        </CtaButton>
-      </Stack>
+      <Alert severity="error">{error.message || 'Could not load the review link settings'}</Alert>
     );
-  } else {
+  } else if (settings) {
     content = (
       <Stack gap={2.5}>
-        <TextField
-          value={link.url}
-          size="small"
-          fullWidth
-          InputProps={{
-            readOnly: true,
-            endAdornment: (
-              <InputAdornment position="end">
-                <Tooltip title="Copy link">
-                  <IconButton edge="end" onClick={copyUrl}>
-                    <Iconify icon="solar:copy-linear" width={18} />
-                  </IconButton>
-                </Tooltip>
-              </InputAdornment>
-            ),
-          }}
-          onFocus={(event) => event.target.select()}
-        />
-
-        <Typography variant="caption" color="text.secondary">
-          Anyone with the link can view. Commenting{hasClient ? ' or approving' : ''} asks for a
-          name and email, confirmed with a code sent to that email.
+        <Typography variant="body2" color="text.secondary">
+          These apply to all of {whose} review links in this campaign, including ones copied
+          later. Anyone with a link can view. Commenting{hasClient ? ' or approving' : ''} asks
+          for a name and email, confirmed with a code sent to that email.
         </Typography>
 
         <Stack gap={0.5}>
           <FormControlLabel
             control={
               <Switch
-                checked={link.allowComments}
+                checked={settings.allowComments}
                 disabled={busy}
                 onChange={(event) => update.mutate({ allowComments: event.target.checked })}
               />
@@ -221,7 +190,7 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
             <FormControlLabel
               control={
                 <Switch
-                  checked={link.allowApprovals}
+                  checked={settings.allowApprovals}
                   disabled={busy}
                   onChange={(event) => update.mutate({ allowApprovals: event.target.checked })}
                 />
@@ -230,7 +199,7 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
             />
           ) : (
             <Typography variant="caption" color="text.secondary" sx={{ pl: 1 }}>
-              This campaign has no client, so people with the link can comment while it&apos;s
+              This campaign has no client, so people with a link can comment while it&apos;s
               pending review. Their comments go straight to the team, and they can&apos;t approve.
             </Typography>
           )}
@@ -243,14 +212,14 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
             <Box>
               <Typography variant="subtitle2">Passphrase</Typography>
               <Typography variant="caption" color="text.secondary">
-                {link.hasPassphrase
-                  ? 'On: visitors need it to open the link'
-                  : 'Off: the link alone opens the review'}
+                {settings.hasPassphrase
+                  ? 'On: visitors need it to open any of these links, once per browser'
+                  : 'Off: a link alone opens the review'}
               </Typography>
             </Box>
             {!editingPassphrase && (
               <Stack direction="row" gap={1}>
-                {link.hasPassphrase && (
+                {settings.hasPassphrase && (
                   <CtaButton
                     size="small"
                     variant="white"
@@ -266,14 +235,14 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
                   disabled={busy}
                   onClick={() => setEditingPassphrase(true)}
                 >
-                  {link.hasPassphrase ? 'Change' : 'Add'}
+                  {settings.hasPassphrase ? 'Change' : 'Add'}
                 </CtaButton>
               </Stack>
             )}
           </Stack>
-          {link.hasPassphrase && !editingPassphrase && (
+          {settings.hasPassphrase && !editingPassphrase && (
             <Box sx={{ mt: 1.5 }}>
-              <PassphraseField passphrase={link.passphrase ?? null} />
+              <PassphraseField passphrase={settings.passphrase ?? null} />
             </Box>
           )}
           {editingPassphrase && (
@@ -290,20 +259,22 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
     );
   }
 
+  const linkCount = `${activeLinks} ${activeLinks === 1 ? 'link' : 'links'}`;
+
   return (
     <>
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-        <DialogTitle>Review link</DialogTitle>
+        <DialogTitle>Review link settings{creatorName ? ` · ${creatorName}` : ''}</DialogTitle>
         <DialogContent>{content}</DialogContent>
-        <DialogActions sx={{ justifyContent: active ? 'space-between' : 'flex-end' }}>
-          {active && (
+        <DialogActions sx={{ justifyContent: activeLinks > 0 ? 'space-between' : 'flex-end' }}>
+          {activeLinks > 0 && (
             <CtaButton
               variant="white"
               color="#D4321C"
               disabled={busy}
               onClick={() => setConfirmingRevoke(true)}
             >
-              Turn off link
+              {activeLinks === 1 ? 'Turn off link' : `Turn off ${linkCount}`}
             </CtaButton>
           )}
           <CtaButton onClick={handleClose}>Done</CtaButton>
@@ -312,8 +283,8 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
 
       <DecisionConfirmDialog
         open={confirmingRevoke}
-        title="Turn off this review link?"
-        description="Anyone who has it will lose access straight away. Copying a link again makes a new one with a new address."
+        title={`Turn off ${activeLinks === 1 ? 'this review link' : `all ${linkCount}`}?`}
+        description={`Anyone who has ${whose} review ${activeLinks === 1 ? 'link' : 'links'} in this campaign will lose access straight away. Copying a link again makes a new one with a new address.`}
         confirmLabel="Turn off"
         loading={revoke.isPending}
         onConfirm={() => revoke.mutate(undefined, { onSettled: () => setConfirmingRevoke(false) })}
@@ -325,6 +296,7 @@ export default function ReviewLinkSettingsDialog({ submissionId, open, onClose }
 
 ReviewLinkSettingsDialog.propTypes = {
   submissionId: PropTypes.string.isRequired,
+  creatorName: PropTypes.string,
   open: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
 };
