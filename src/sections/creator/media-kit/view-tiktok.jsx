@@ -16,6 +16,7 @@ import { useAuthContext } from 'src/auth/hooks';
 import Iconify from 'src/components/iconify';
 import ChartContainer from 'src/components/media-kit/ChartContainer';
 import EngagementRateChart from 'src/components/media-kit/EngagementRateChart';
+import ConnectConsentDialog from 'src/components/media-kit/ConnectConsentDialog';
 import MonthlyInteractionsChart from 'src/components/media-kit/MonthlyInteractionsChart';
 import PlatformConnectionPrompt from 'src/components/media-kit/PlatformConnectionPrompt';
 
@@ -519,6 +520,8 @@ const MediaKitSocialContent = ({ tiktok, forceDesktop = false }) => {
 
   const contentToShow = realTopContent;
 
+  const [showConsent, setShowConsent] = useState(false);
+
   const connectTiktok = async () => {
     try {
       const { data: url } = await axiosInstance.get('/api/social/oauth/tiktok');
@@ -530,7 +533,17 @@ const MediaKitSocialContent = ({ tiktok, forceDesktop = false }) => {
   };
 
   if (!isConnected) {
-    return <PlatformConnectionPrompt platform="TikTok" onConnect={connectTiktok} />;
+    return (
+      <>
+        <PlatformConnectionPrompt platform="TikTok" onConnect={() => setShowConsent(true)} />
+        <ConnectConsentDialog
+          open={showConsent}
+          platform="TikTok"
+          onClose={() => setShowConsent(false)}
+          onContinue={connectTiktok}
+        />
+      </>
+    );
   }
 
   return (

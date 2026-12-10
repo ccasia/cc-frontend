@@ -13,7 +13,7 @@ import { typography } from 'src/theme/typography';
 
 import Iconify from 'src/components/iconify';
 import { useSnackbar } from 'src/components/snackbar';
-import InstagramOAuthWarning from 'src/components/instagram-oauth-warning';
+import ConnectConsentDialog from 'src/components/media-kit/ConnectConsentDialog';
 
 // ----------------------------------------------------------------------
 
@@ -24,8 +24,7 @@ export default function AccountSocialLinks() {
   const tikTokLoading = useBoolean();
   const facebookLoading = useBoolean();
 
-  // State for Instagram OAuth warning modal
-  const [showOAuthWarning, setShowOAuthWarning] = useState(false);
+  const [consent, setConsent] = useState({ open: false, platform: 'Instagram' });
 
   const methods = useForm({
     defaultValues: {
@@ -231,7 +230,7 @@ export default function AccountSocialLinks() {
               </LoadingButton>
             ) : (
               <Button
-                onClick={() => setShowOAuthWarning(true)}
+                onClick={() => setConsent({ open: true, platform: 'Instagram' })}
                 startIcon={<Iconify icon="material-symbols:add-rounded" width={18} height={18} />}
                 sx={{
                   height: '100%',
@@ -336,7 +335,7 @@ export default function AccountSocialLinks() {
               </LoadingButton>
             ) : (
               <Button
-                onClick={connectTiktok}
+                onClick={() => setConsent({ open: true, platform: 'TikTok' })}
                 startIcon={<Iconify icon="material-symbols:add-rounded" width={18} height={18} />}
                 sx={{
                   height: '100%',
@@ -359,15 +358,19 @@ export default function AccountSocialLinks() {
         </Box>
       </Stack>
 
-      {/* Instagram OAuth Warning Modal */}
-      {showOAuthWarning && (
-        <InstagramOAuthWarning
-          redirectUrl={`https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=945958120199185&redirect_uri=${import.meta.env.VITE_BASE_URL}/api/social/v2/auth/instagram/callback&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_insights`}
-          onCancel={() => setShowOAuthWarning(false)}
-          autoRedirect={false}
-          redirectDelay={3}
-        />
-      )}
+      <ConnectConsentDialog
+        open={consent.open}
+        platform={consent.platform}
+        onClose={() => setConsent((prev) => ({ ...prev, open: false }))}
+        onContinue={() => {
+          if (consent.platform === 'TikTok') {
+            connectTiktok();
+            return;
+          }
+          window.open(`https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=945958120199185&redirect_uri=${import.meta.env.VITE_BASE_URL}/api/social/v2/auth/instagram/callback&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_insights`, '_blank', 'noopener');
+          setConsent((prev) => ({ ...prev, open: false }));
+        }}
+      />
     </Stack>
   );
 }
