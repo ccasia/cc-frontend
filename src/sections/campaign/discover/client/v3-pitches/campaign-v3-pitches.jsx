@@ -1574,6 +1574,7 @@ const CampaignV3Pitches = ({ pitches, campaign, onUpdate, isDisabled: propIsDisa
         <CreatorNotesDrawer
           campaignId={campaign?.id}
           creator={notesCreator}
+          initialThread={creatorNotes.openThread}
           onClose={creatorNotes.closeNotes}
         />
       )}
