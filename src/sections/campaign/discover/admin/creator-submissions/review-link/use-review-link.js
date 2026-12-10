@@ -7,19 +7,22 @@ import axiosInstance, { endpoints } from 'src/utils/axios';
 /**
  * CS side of submission review links (public page: src/sections/submission-review).
  * One link per submission: copying again gives the same URL; after it's turned off, copying
- * makes a new one (the old URL stays dead).
+ * makes a new one (the old URL stays dead). Settings are per creator in the campaign, shared by
+ * all of their links.
  *
- * Link shape: { url (null once turned off), createdAt, updatedAt, revokedAt,
- *               allowComments, allowApprovals, hasPassphrase } — or null when none exists.
+ * State shape, per submission:
+ *   link: { url (null once turned off), createdAt, updatedAt, revokedAt } | null (none yet)
+ *   settings: { allowComments, allowApprovals, hasPassphrase, passphrase } (the creator's)
+ *   activeLinks: how many of the creator's links are live
  */
 
 export const reviewLinkKey = (submissionId) => ['submission-review-link', submissionId];
 
 const linkUrl = (submissionId) => endpoints.submission.v4.reviewLink(submissionId);
 
-// Get-or-create (rotates the token if the link was turned off)
+// Get-or-create (rotates the token if the link was turned off); resolves to the state
 const fetchOrCreateLink = async (submissionId) =>
-  (await axiosInstance.post(linkUrl(submissionId))).data.link;
+  (await axiosInstance.post(linkUrl(submissionId))).data;
 
 /**
  * Copies text produced by a promise. Safari only lets a click write to the clipboard
@@ -52,19 +55,19 @@ export function useCopyReviewLink(submissionId) {
     if (!submissionId || copying) return false;
     setCopying(true);
 
-    const linkPromise = fetchOrCreateLink(submissionId);
+    const statePromise = fetchOrCreateLink(submissionId);
     try {
-      await copyPendingText(linkPromise.then((link) => link.url));
-      queryClient.setQueryData(reviewLinkKey(submissionId), await linkPromise);
+      await copyPendingText(statePromise.then((state) => state.link.url));
+      queryClient.setQueryData(reviewLinkKey(submissionId), await statePromise);
       enqueueSnackbar('Review link copied');
       return true;
     } catch (error) {
       // The link may exist even though the clipboard refused: keep the dialog in step
-      const link = await linkPromise.catch(() => null);
-      if (link) queryClient.setQueryData(reviewLinkKey(submissionId), link);
+      const state = await statePromise.catch(() => null);
+      if (state) queryClient.setQueryData(reviewLinkKey(submissionId), state);
       enqueueSnackbar(
-        link
-          ? 'Could not copy automatically. Open Link settings to copy it.'
+        state
+          ? 'Could not copy automatically. Try the copy button again.'
           : error?.message || 'Could not create the review link',
         { variant: 'error' }
       );
@@ -77,44 +80,49 @@ export function useCopyReviewLink(submissionId) {
   return { copy, copying };
 }
 
-/** The link and its settings, for the settings dialog. `enabled` while the dialog is open. */
+/**
+ * The creator's settings (reached through one of their submissions), for the settings dialog.
+ * `enabled` while the dialog is open. Changes apply to every link of that creator, so other
+ * submissions' cached state is dropped after each one.
+ */
 export function useReviewLinkSettings(submissionId, enabled) {
   const queryClient = useQueryClient();
   const queryKey = reviewLinkKey(submissionId);
 
-  const { data: link, isPending, error } = useQuery({
+  const { data: state, isPending, error } = useQuery({
     queryKey,
-    queryFn: async () => (await axiosInstance.get(linkUrl(submissionId))).data.link,
+    queryFn: async () => (await axiosInstance.get(linkUrl(submissionId))).data,
     enabled: Boolean(submissionId) && enabled,
     retry: false,
   });
 
-  const onSuccess = (next) => queryClient.setQueryData(queryKey, next);
+  const onSuccess = (next) => {
+    queryClient.setQueryData(queryKey, next);
+    // The creator's other submissions share these settings: refetch them when next needed
+    queryClient.removeQueries({
+      queryKey: ['submission-review-link'],
+      predicate: (query) => query.queryKey[1] !== submissionId,
+    });
+  };
   const onError = (err) =>
     enqueueSnackbar(err?.message || 'Something went wrong, please try again', { variant: 'error' });
-
-  const create = useMutation({
-    mutationFn: () => fetchOrCreateLink(submissionId),
-    onSuccess,
-    onError,
-  });
 
   // { allowComments?, allowApprovals?, passphrase?: string | null }
   const update = useMutation({
     mutationFn: async (settings) =>
-      (await axiosInstance.patch(linkUrl(submissionId), settings)).data.link,
+      (await axiosInstance.patch(linkUrl(submissionId), settings)).data,
     onSuccess,
     onError,
   });
 
   const revoke = useMutation({
-    mutationFn: async () => (await axiosInstance.delete(linkUrl(submissionId))).data.link,
+    mutationFn: async () => (await axiosInstance.delete(linkUrl(submissionId))).data,
     onSuccess: (next) => {
       onSuccess(next);
-      enqueueSnackbar('Review link turned off');
+      enqueueSnackbar('Review links turned off');
     },
     onError,
   });
 
-  return { link, isPending, error, create, update, revoke };
+  return { state, isPending, error, update, revoke };
 }
