@@ -9,8 +9,9 @@ import MediaPreview from './MediaPreview';
 import CreatorHeader from './CreatorHeader';
 import ExpandableText from './ExpandableText';
 import SubmissionList from './SubmissionList';
+import { getDisplayName } from '../utils/utils';
 import { hasMedia } from '../submission-viewer/utils';
-import ReviewLinkButtons from '../review-link/ReviewLinkButtons';
+import { ReviewLinkSettingsButton } from '../review-link/ReviewLinkButtons';
 import { COLORS, HOVER_MEDIA, VISIBLE_COUNT, MIN_CARD_WIDTH } from '../utils/constants';
 import {
   setExpanded,
@@ -127,8 +128,14 @@ const CreatorSubmissionCard = ({ creator, submissions, products }) => {
         >
           View submission
         </CtaButton>
-        {/* For the selected submission (pills / list above) */}
-        {selected && <ReviewLinkButtons submissionId={selected.id} size="medium" />}
+        {/* The creator's link settings (any of their submissions reaches them); each row copies its own link */}
+        {selected && (
+          <ReviewLinkSettingsButton
+            submissionId={selected.id}
+            creatorName={getDisplayName(creator)}
+            size="medium"
+          />
+        )}
       </Stack>
     </Stack>
   );

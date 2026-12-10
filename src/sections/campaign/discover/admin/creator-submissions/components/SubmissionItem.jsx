@@ -7,7 +7,9 @@ import { fDate } from 'src/utils/format-time';
 
 import StatusChip from './StatusChip';
 import { COLORS } from '../utils/constants';
+import { hasMedia } from '../submission-viewer/utils';
 import { getSubmittedAt, getSubmissionLabel } from '../utils/utils';
+import { CopyReviewLinkButton } from '../review-link/ReviewLinkButtons';
 import { openSubmissionViewer } from '../store/use-creator-submissions-store';
 
 // Second click within this window opens the viewer
@@ -37,36 +39,56 @@ const SubmissionItem = forwardRef(({ submission, selected, onSelect }, ref) => {
     clickTimeout.current = setTimeout(() => setArmed(false), DOUBLE_CLICK_MS);
   };
 
+  // Only something uploaded is worth sending (this tab only lists v4 submissions, which links need)
+  const canCopyLink = hasMedia(submission);
+
   return (
-    <ButtonBase
+    // The copy button sits beside the row's button, not in it (no button inside a button)
+    <Stack
       ref={ref}
-      disableRipple
-      aria-pressed={selected}
-      onClick={handleClick}
+      direction="row"
+      alignItems="center"
       sx={{
-        minHeight: 60,
-        px: 1.5,
         flexShrink: 0,
-        gap: 1,
-        justifyContent: 'space-between',
-        textAlign: 'left',
         borderRadius: 1,
-        overflow: 'hidden',
         transition: 'background-color 150ms ease',
         // The selected row's white highlight sits behind it, in SubmissionList
         '&:hover': { bgcolor: selected ? 'transparent' : COLORS.hover },
       }}
     >
-      <Stack sx={{ position: 'relative' }}>
-        <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: '20px', color: COLORS.text }}>
-          {getSubmissionLabel(submission)}
-        </Typography>
-        <Typography sx={{ fontSize: 12, lineHeight: '16px', color: COLORS.textSecondary }}>
-          {submittedAt ? `Submitted on ${formatSubmittedAt(submittedAt)}` : 'Unsubmitted'}
-        </Typography>
-      </Stack>
-      <StatusChip status={submission.status} />
-    </ButtonBase>
+      <ButtonBase
+        disableRipple
+        aria-pressed={selected}
+        onClick={handleClick}
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 60,
+          pl: 1.5,
+          pr: canCopyLink ? 1 : 1.5,
+          gap: 1,
+          justifyContent: 'space-between',
+          textAlign: 'left',
+          borderRadius: 1,
+          overflow: 'hidden',
+        }}
+      >
+        <Stack sx={{ position: 'relative' }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600, lineHeight: '20px', color: COLORS.text }}>
+            {getSubmissionLabel(submission)}
+          </Typography>
+          <Typography sx={{ fontSize: 12, lineHeight: '16px', color: COLORS.textSecondary }}>
+            {submittedAt ? `Submitted on ${formatSubmittedAt(submittedAt)}` : 'Unsubmitted'}
+          </Typography>
+        </Stack>
+        <StatusChip status={submission.status} />
+      </ButtonBase>
+      {canCopyLink && (
+        <Stack sx={{ pr: 1.5, pt: '2px' }}>
+          <CopyReviewLinkButton submissionId={submission.id} />
+        </Stack>
+      )}
+    </Stack>
   );
 });
 

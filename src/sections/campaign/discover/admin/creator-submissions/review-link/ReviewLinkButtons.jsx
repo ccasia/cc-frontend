@@ -13,63 +13,90 @@ import ReviewLinkSettingsDialog from './ReviewLinkSettingsDialog';
 // Square lip buttons, sized like CtaButton's small (28) and medium (40)
 const SQUARE = { small: 28, medium: 40 };
 
-/**
- * "Copy review link" (one click: creates the link the first time) + "Link settings".
- * Sits wherever CS picks a submission: the viewer's panel header and the submission card.
- */
-export default function ReviewLinkButtons({ submissionId, size = 'small' }) {
+const iconWidthFor = (size) => (size === 'small' ? 16 : 18);
+const squareSx = (size) => ({ width: SQUARE[size], minWidth: SQUARE[size], px: 0 });
+
+/** "Copy review link": one click, creating the link the first time. Links are per submission. */
+export function CopyReviewLinkButton({ submissionId, size = 'small' }) {
   const { copy, copying } = useCopyReviewLink(submissionId);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const iconWidth = size === 'small' ? 16 : 18;
-  const squareSx = { width: SQUARE[size], minWidth: SQUARE[size], px: 0 };
+  const iconWidth = iconWidthFor(size);
+
+  return (
+    <Tooltip title="Copy review link for the client">
+      <span>
+        <CtaButton
+          variant="white"
+          size={size}
+          color="#6E6E76"
+          aria-label="Copy review link"
+          onClick={copy}
+          disabled={copying}
+          sx={squareSx(size)}
+        >
+          {copying ? (
+            <CircularProgress size={iconWidth - 2} color="inherit" />
+          ) : (
+            <Iconify icon="solar:link-linear" width={iconWidth} />
+          )}
+        </CtaButton>
+      </span>
+    </Tooltip>
+  );
+}
+
+CopyReviewLinkButton.propTypes = {
+  submissionId: PropTypes.string.isRequired,
+  size: PropTypes.oneOf(['small', 'medium']),
+};
+
+/** Opens the review link settings of the submission's creator (shared by all their links). */
+export function ReviewLinkSettingsButton({ submissionId, creatorName, size = 'small' }) {
+  const [open, setOpen] = useState(false);
 
   return (
     <>
-      <Stack direction="row" gap={0.75} sx={{ flexShrink: 0 }}>
-        <Tooltip title="Copy review link for the client">
-          <span>
-            <CtaButton
-              variant="white"
-              size={size}
-              color="#6E6E76"
-              aria-label="Copy review link"
-              onClick={copy}
-              disabled={copying}
-              sx={squareSx}
-            >
-              {copying ? (
-                <CircularProgress size={iconWidth - 2} color="inherit" />
-              ) : (
-                <Iconify icon="solar:link-linear" width={iconWidth} />
-              )}
-            </CtaButton>
-          </span>
-        </Tooltip>
-        <Tooltip title="Review link settings">
-          <CtaButton
-            variant="white"
-            size={size}
-            color="#6E6E76"
-            aria-label="Review link settings"
-            onClick={() => setSettingsOpen(true)}
-            sx={squareSx}
-          >
-            <Iconify icon="solar:settings-linear" width={iconWidth} />
-          </CtaButton>
-        </Tooltip>
-      </Stack>
+      <Tooltip title="Review link settings for this creator">
+        <CtaButton
+          variant="white"
+          size={size}
+          color="#6E6E76"
+          aria-label="Review link settings"
+          onClick={() => setOpen(true)}
+          sx={squareSx(size)}
+        >
+          <Iconify icon="solar:settings-linear" width={iconWidthFor(size)} />
+        </CtaButton>
+      </Tooltip>
 
       <ReviewLinkSettingsDialog
         submissionId={submissionId}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        creatorName={creatorName}
+        open={open}
+        onClose={() => setOpen(false)}
       />
     </>
   );
 }
 
+ReviewLinkSettingsButton.propTypes = {
+  submissionId: PropTypes.string.isRequired,
+  creatorName: PropTypes.string,
+  size: PropTypes.oneOf(['small', 'medium']),
+};
+
+/** Both together, for the viewer's panel header (one submission on screen). */
+export default function ReviewLinkButtons({ submissionId, creatorName, size = 'small' }) {
+  return (
+    <Stack direction="row" gap={0.75} sx={{ flexShrink: 0 }}>
+      <CopyReviewLinkButton submissionId={submissionId} size={size} />
+      <ReviewLinkSettingsButton submissionId={submissionId} creatorName={creatorName} size={size} />
+    </Stack>
+  );
+}
+
 ReviewLinkButtons.propTypes = {
   submissionId: PropTypes.string.isRequired,
+  creatorName: PropTypes.string,
   size: PropTypes.oneOf(['small', 'medium']),
 };
 

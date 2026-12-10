@@ -1447,7 +1447,12 @@ export default function ViewerReviewPanel() {
             </Typography>
           </Box>
           <StatusChip status={submission.status} />
-          {navigate && adminReview && <ReviewLinkButtons submissionId={submission.id} />}
+          {navigate && adminReview && (
+            <ReviewLinkButtons
+              submissionId={submission.id}
+              creatorName={getDisplayName(creator.user)}
+            />
+          )}
           {navigate && <HistoryToggle />}
         </Stack>
 
