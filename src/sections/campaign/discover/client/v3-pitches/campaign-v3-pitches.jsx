@@ -38,6 +38,7 @@ import useGetActiveCreditTiers from 'src/hooks/use-get-active-credit-tiers';
 
 import axiosInstance from 'src/utils/axios';
 import { campaignHasClient } from 'src/utils/campaign-flow';
+import { resolveFollowerReading } from 'src/utils/follower-reading';
 import {
   metricLabel,
   metricError,
@@ -249,24 +250,10 @@ const getPlatformSaveResult = (rows, body) => {
 // Threads has no connected account and no manual columns. Its numbers live only on the pitch.
 const getPlatformFollowerCount = (creator, selectedPlatform) => {
   if (!creator || isRecentViewsPlatform(selectedPlatform)) return 0;
-
-  const igFollowers = creator?.creator?.instagramUser?.followers_count || 0;
-  const tkFollowers = creator?.creator?.tiktokUser?.follower_count || 0;
-  const hasInstagramConnected = hasMediaKitForPlatform(creator, 'instagram');
-  const hasTiktokConnected = hasMediaKitForPlatform(creator, 'tiktok');
-  const manualInstagramFollowers = creator?.creator?.manualInstagramFollowerCount || 0;
-  const manualTiktokFollowers = creator?.creator?.manualTiktokFollowerCount || 0;
-  const normalizedPlatform = selectedPlatform === 'tiktok' ? 'tiktok' : 'instagram';
-
-  if (normalizedPlatform === 'instagram') {
-    if (hasInstagramConnected) return igFollowers;
-    if (manualInstagramFollowers > 0) return manualInstagramFollowers;
-  } else {
-    if (hasTiktokConnected) return tkFollowers;
-    if (manualTiktokFollowers > 0) return manualTiktokFollowers;
-  }
-
-  return 0;
+  return resolveFollowerReading({
+    platform: selectedPlatform === 'tiktok' ? 'tiktok' : 'instagram',
+    creator: creator.creator,
+  }).followerCount;
 };
 
 /**
@@ -461,8 +448,7 @@ const CampaignV3Pitches = ({ pitches, campaign, onUpdate, isDisabled: propIsDisa
   const canUseNotes =
     user?.role === 'superadmin' ||
     ['god', 'advanced'].includes(user?.admin?.mode) ||
-    (user?.role === 'admin' &&
-      (campaign?.campaignAdmin || []).some((a) => a.adminId === user?.id));
+    (user?.role === 'admin' && (campaign?.campaignAdmin || []).some((a) => a.adminId === user?.id));
 
   const creatorNotes = useCreatorNotes({ campaignId: campaign?.id, enabled: canUseNotes });
   const [unreadNotesOnly, setUnreadNotesOnly] = useState(false);

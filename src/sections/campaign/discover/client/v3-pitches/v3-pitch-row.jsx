@@ -26,6 +26,7 @@ import useGetActiveCreditTiers from 'src/hooks/use-get-active-credit-tiers';
 
 import { fDate } from 'src/utils/format-time';
 import axiosInstance, { endpoints } from 'src/utils/axios';
+import { describeFollowerSource } from 'src/utils/follower-reading';
 import {
   formatNumber,
   createSocialProfileUrl,
@@ -511,6 +512,14 @@ const PitchRow = ({
   // One platform per row: both metrics and the tier icon come from it, so a
   // row never shows Instagram followers beside a TikTok engagement rate.
   const displayData = resolveRowMetrics(pitch, campaign);
+  const followerSourceText = isAdminUser
+    ? describeFollowerSource({
+        source: displayData.followerSource,
+        followerCount: displayData.followerCount,
+        platform: displayData.platform,
+        readings: pitch?.user?.creator?.followerReadings,
+      })
+    : null;
   const missingMetric = (
     <MissingMetricValue
       platform={displayData.platform}
@@ -863,7 +872,16 @@ const PitchRow = ({
                   // shows only its own tooltip.
                   <Stack direction="row" alignItems="center" spacing={1}>
                     <Tooltip
-                      title={Number(displayData.followerCount).toLocaleString()}
+                      title={
+                        <>
+                          {Number(displayData.followerCount).toLocaleString()}
+                          {followerSourceText && (
+                            <Box component="span" sx={{ display: 'block', opacity: 0.72 }}>
+                              {followerSourceText}
+                            </Box>
+                          )}
+                        </>
+                      }
                       arrow
                       placement="top"
                       componentsProps={{
