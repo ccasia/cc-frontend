@@ -2,7 +2,8 @@ import useSWR from 'swr';
 import PropTypes from 'prop-types';
 import { useSnackbar } from 'notistack';
 import { useParams } from 'react-router-dom';
-import { useMemo, useState, useCallback } from 'react';
+import { MuiOtpInput } from 'mui-one-time-password-input';
+import { useMemo, useState, useEffect, useCallback } from 'react';
 
 import {
   Box,
@@ -49,23 +50,20 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const REVIEWABLE = ['PENDING_REVIEW', 'AWAITING_APPROVAL'];
 
 const endpoint = (token) => `/api/public/sheet-approval/${token}`;
-const storageKey = (token) => `sheet-approval:${token}`;
 
-const loadApprover = (token) => {
-  try {
-    return JSON.parse(window.sessionStorage.getItem(storageKey(token)) || 'null');
-  } catch {
-    return null;
-  }
-};
+// Seconds until a resend is allowed, ticking down
+function useSecondsUntil(timestamp) {
+  const [now, setNow] = useState(() => Date.now());
+  const seconds = Math.max(0, Math.ceil((timestamp - now) / 1000));
 
-const saveApprover = (token, approver) => {
-  try {
-    window.sessionStorage.setItem(storageKey(token), JSON.stringify(approver));
-  } catch {
-    // Storage blocked: they'll be asked again on reload.
-  }
-};
+  useEffect(() => {
+    if (!seconds) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [seconds]);
+
+  return seconds;
+}
 
 // ----------------------------------------------------------------------
 
@@ -101,23 +99,182 @@ function CenteredCard({ children }) {
 CenteredCard.propTypes = { children: PropTypes.node };
 
 /**
- * The visitor says who they are before acting (saved for this browser tab only). Shown as the
- * platform's standard modal over a blurred preview of the sheet, so they see what's waiting.
+ * The visitor proves who they are before acting: name + email, then the 6-digit code emailed to
+ * them. The server remembers the verified email in a signed cookie (7 days, shared with
+ * submission review links), so they aren't asked again on reload. Shown as the platform's
+ * standard modal over a blurred preview of the sheet, so they see what's waiting.
  */
-function ApproverDialog({ campaignName, initial, onSubmit, onCancel }) {
+function ApproverDialog({ token, campaignName, initial, onVerified, onCancel }) {
+  const [step, setStep] = useState('details');
   const [name, setName] = useState(initial?.name || '');
   const [email, setEmail] = useState(initial?.email || '');
   const [touched, setTouched] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [code, setCode] = useState('');
+  const [verifying, setVerifying] = useState(false);
+  const secondsToResend = useSecondsUntil(resendAt);
 
   const nameError = touched && !name.trim();
   const emailError = touched && !EMAIL_PATTERN.test(email.trim());
+  const details = { name: name.trim(), email: email.trim().toLowerCase() };
 
-  const submit = (e) => {
+  const sendCode = async () => {
+    setSending(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const { data } = await axiosInstance.post(`${endpoint(token)}/identify`, details);
+      setResendAt(Date.now() + (data.resendAfter || 60) * 1000);
+      return true;
+    } catch (err) {
+      // Held back by the resend limits: a code already went out, so carry on with that one
+      if (err?.retryAfter) {
+        setResendAt(Date.now() + err.retryAfter * 1000);
+        setInfo(
+          err.retryAfter <= 60 ? "We've already sent you a code. Check your inbox." : err.message
+        );
+        return true;
+      }
+      setError(err?.message || "Couldn't send your code, try again");
+      return false;
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const submitDetails = async (e) => {
     e.preventDefault();
     setTouched(true);
-    if (!name.trim() || !EMAIL_PATTERN.test(email.trim())) return;
-    onSubmit({ name: name.trim(), email: email.trim().toLowerCase() });
+    if (!details.name || !EMAIL_PATTERN.test(details.email)) return;
+    if (await sendCode()) {
+      setCode('');
+      setStep('code');
+    }
   };
+
+  const verify = async (value = code) => {
+    if (!/^\d{6}$/.test(value)) {
+      setError('Enter the 6-digit code');
+      return;
+    }
+    setVerifying(true);
+    setError(null);
+    setInfo(null);
+    try {
+      const { data } = await axiosInstance.post(`${endpoint(token)}/verify`, {
+        email: details.email,
+        code: value,
+      });
+      await onVerified(data.approver);
+    } catch (err) {
+      setCode('');
+      setError(err?.message || "That code didn't work, try again");
+      if (err?.codeExpired) setResendAt(0);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const resend = async () => {
+    setCode('');
+    if (await sendCode()) setInfo('New code sent. Check your inbox.');
+  };
+
+  const submitCode = (e) => {
+    e.preventDefault();
+    verify();
+  };
+
+  if (step === 'code') {
+    let resendLink = (
+      <Link component="button" type="button" onClick={resend} sx={{ fontSize: 13 }}>
+        Resend
+      </Link>
+    );
+    if (sending) resendLink = 'Sending…';
+    else if (secondsToResend > 0) resendLink = `Resend in ${secondsToResend}s`;
+
+    return (
+      <Dialog
+        open
+        onClose={onCancel || undefined}
+        disableEscapeKeyDown={!onCancel}
+        fullWidth
+        maxWidth="sm"
+        PaperProps={modalPaperProps}
+        slotProps={{ backdrop: { sx: { bgcolor: 'rgba(22, 28, 36, 0.32)' } } }}
+      >
+        <PlatformModalTitle onClose={onCancel}>Check your email</PlatformModalTitle>
+        <Box component="form" onSubmit={submitCode} noValidate>
+          <DialogContent sx={{ pt: 2 }}>
+            <Typography sx={{ fontSize: 14, color: '#3C3C44', mb: 2 }}>
+              Enter the 6-digit code we sent to{' '}
+              <Box component="span" sx={{ fontWeight: 600, wordBreak: 'break-all' }}>
+                {details.email}
+              </Box>
+              .{' '}
+              <Link
+                component="button"
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setInfo(null);
+                  setStep('details');
+                }}
+                sx={{ fontSize: 14, verticalAlign: 'baseline' }}
+              >
+                Change
+              </Link>
+            </Typography>
+
+            <MuiOtpInput
+              value={code}
+              onChange={(value) => {
+                setCode(value);
+                if (error) setError(null);
+              }}
+              onComplete={(value) => verify(value)}
+              length={6}
+              gap={1}
+              autoFocus
+              validateChar={(char) => /^\d$/.test(char)}
+              TextFieldsProps={{
+                error: Boolean(error),
+                disabled: verifying,
+                placeholder: '–',
+                inputProps: { inputMode: 'numeric', autoComplete: 'one-time-code' },
+                sx: whiteFieldSx,
+              }}
+            />
+
+            <Box sx={{ minHeight: 20, mt: 1 }}>
+              {error && <Typography sx={{ fontSize: 13, color: 'error.main' }}>{error}</Typography>}
+              {!error && info && (
+                <Typography sx={{ fontSize: 13, color: '#067647' }}>{info}</Typography>
+              )}
+            </Box>
+
+            <Typography sx={{ fontSize: 13, color: MUTED, mt: 1 }}>
+              Didn&apos;t get it? Check your spam folder or {resendLink}
+            </Typography>
+          </DialogContent>
+          <DialogActions sx={{ px: 3, pb: 2, pt: 1 }}>
+            {onCancel && (
+              <Button onClick={onCancel} sx={secondaryButtonSx}>
+                Cancel
+              </Button>
+            )}
+            <Button type="submit" variant="contained" disabled={verifying} sx={primaryButtonSx}>
+              {verifying ? 'Verifying…' : 'Verify'}
+            </Button>
+          </DialogActions>
+        </Box>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog
@@ -132,10 +289,13 @@ function ApproverDialog({ campaignName, initial, onSubmit, onCancel }) {
       slotProps={{ backdrop: { sx: { bgcolor: 'rgba(22, 28, 36, 0.32)' } } }}
     >
       <PlatformModalTitle onClose={onCancel}>Creator Approval</PlatformModalTitle>
-      <Box component="form" onSubmit={submit} noValidate>
+      <Box component="form" onSubmit={submitDetails} noValidate>
         <DialogContent sx={{ pt: 2 }}>
           <Typography sx={{ fontSize: 13, color: MUTED, mb: 0.25 }}>Campaign</Typography>
           <Typography sx={{ fontSize: 16, fontWeight: 600, mb: 2.5 }}>{campaignName}</Typography>
+          {error && (
+            <Typography sx={{ fontSize: 13, color: 'error.main', mb: 1.5 }}>{error}</Typography>
+          )}
           <Stack spacing={1}>
             <TextField
               label="Approver name"
@@ -159,6 +319,10 @@ function ApproverDialog({ campaignName, initial, onSubmit, onCancel }) {
               sx={whiteFieldSx}
             />
           </Stack>
+          <Typography sx={{ fontSize: 13, color: MUTED }}>
+            We&apos;ll email you a code to confirm it&apos;s you. Your name is shown to the team
+            next to your decisions and comments.
+          </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2, pt: 1 }}>
           {onCancel && (
@@ -166,8 +330,8 @@ function ApproverDialog({ campaignName, initial, onSubmit, onCancel }) {
               Cancel
             </Button>
           )}
-          <Button type="submit" variant="contained" sx={primaryButtonSx}>
-            Continue
+          <Button type="submit" variant="contained" disabled={sending} sx={primaryButtonSx}>
+            {sending ? 'Sending code…' : 'Continue'}
           </Button>
         </DialogActions>
       </Box>
@@ -176,9 +340,10 @@ function ApproverDialog({ campaignName, initial, onSubmit, onCancel }) {
 }
 
 ApproverDialog.propTypes = {
+  token: PropTypes.string.isRequired,
   campaignName: PropTypes.string,
   initial: PropTypes.object,
-  onSubmit: PropTypes.func.isRequired,
+  onVerified: PropTypes.func.isRequired,
   onCancel: PropTypes.func,
 };
 
@@ -186,7 +351,7 @@ ApproverDialog.propTypes = {
  * A creator's comment thread in the same right-hand drawer the team uses, fed from the link.
  * The visitor's own comments ("Name (via link)") sit on the right.
  */
-function PublicCommentsDrawer({ token, row, approver, onClose, onPosted }) {
+function PublicCommentsDrawer({ token, row, approver, onClose, onPosted, onIdentityRequired }) {
   const url = row ? `${endpoint(token)}/comments/${row.creatorId}` : null;
   const { data, error, isLoading, mutate } = useSWR(url, (u) =>
     axiosInstance.get(u).then((res) => res.data)
@@ -206,13 +371,13 @@ function PublicCommentsDrawer({ token, row, approver, onClose, onPosted }) {
     post: async (text) => {
       setPosting(true);
       try {
-        await axiosInstance.post(url, {
-          text,
-          approverName: approver?.name,
-          approverEmail: approver?.email,
-        });
+        // Who posts comes from the verified-email cookie, not the body
+        await axiosInstance.post(url, { text });
         await mutate();
         onPosted?.();
+      } catch (err) {
+        if (err?.identityRequired) onIdentityRequired?.();
+        throw err;
       } finally {
         setPosting(false);
       }
@@ -233,18 +398,19 @@ PublicCommentsDrawer.propTypes = {
   approver: PropTypes.object,
   onClose: PropTypes.func.isRequired,
   onPosted: PropTypes.func,
+  onIdentityRequired: PropTypes.func,
 };
 
 // ----------------------------------------------------------------------
 
 /**
  * Public page for an admin's approval link: no platform sidebar or header, just the Master List
- * Sheet for the creators in the link. The visitor enters their approver name + email first.
+ * Sheet for the creators in the link. The visitor enters their name + email and the code emailed
+ * to them before they can act.
  */
 export default function SheetApprovalView() {
   const { token } = useParams();
   const { enqueueSnackbar } = useSnackbar();
-  const [approver, setApprover] = useState(() => loadApprover(token));
   const [editingApprover, setEditingApprover] = useState(false);
   const [reviewRow, setReviewRow] = useState(null);
   const [commentsRow, setCommentsRow] = useState(null);
@@ -255,31 +421,35 @@ export default function SheetApprovalView() {
     { revalidateOnFocus: true, shouldRetryOnError: false }
   );
 
-  const handleApprover = (next) => {
-    saveApprover(token, next);
-    setApprover(next);
+  // Verified by code: the server sends it back while the browser's cookie is valid
+  const approver = data?.approver || null;
+
+  const handleVerified = async () => {
+    await mutate();
     setEditingApprover(false);
   };
 
   const handleDecide = useCallback(
     async (row, action, comment) => {
       try {
-        await axiosInstance.patch(`${endpoint(token)}/creators/${row.id}`, {
-          action,
-          comment,
-          approverName: approver?.name,
-          approverEmail: approver?.email,
-        });
+        // Who decides comes from the verified-email cookie, not the body
+        await axiosInstance.patch(`${endpoint(token)}/creators/${row.id}`, { action, comment });
         const verb = { approve: 'Approved', reject: 'Rejected', maybe: 'Marked as maybe' }[action];
         enqueueSnackbar(`${verb}: ${row.name}`, { variant: 'success' });
         await mutate();
       } catch (err) {
+        // Verification lapsed (e.g. cookie expired): ask for a new code
+        if (err?.identityRequired) {
+          enqueueSnackbar('Please confirm your email to continue', { variant: 'info' });
+          await mutate();
+          throw err;
+        }
         enqueueSnackbar(err?.message || 'Could not save your decision', { variant: 'error' });
         await mutate();
         throw err;
       }
     },
-    [token, approver, enqueueSnackbar, mutate]
+    [token, enqueueSnackbar, mutate]
   );
 
   const publicLink = useMemo(() => {
@@ -334,9 +504,10 @@ export default function SheetApprovalView() {
     <>
       {(locked || editingApprover) && (
         <ApproverDialog
+          token={token}
           campaignName={data.campaign.name}
           initial={approver}
-          onSubmit={handleApprover}
+          onVerified={handleVerified}
           onCancel={locked ? undefined : () => setEditingApprover(false)}
         />
       )}
@@ -409,6 +580,7 @@ export default function SheetApprovalView() {
           approver={approver}
           onClose={() => setCommentsRow(null)}
           onPosted={mutate}
+          onIdentityRequired={() => mutate()}
         />
       </Box>
     </>
