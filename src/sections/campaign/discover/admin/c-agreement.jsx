@@ -27,6 +27,7 @@ import { useGetAgreements } from 'src/hooks/agreement/use-get-agreements';
 
 import axiosInstance, { endpoints } from 'src/utils/axios';
 import { PLATFORMS, platformMeta } from 'src/utils/platform-metric';
+import { resolveFollowerReading, describeFollowerSource } from 'src/utils/follower-reading';
 
 import { useAuthContext } from 'src/auth/hooks';
 import AgreementTemplate from 'src/template/agreement';
@@ -97,43 +98,30 @@ const CREDIT_STATUS_STYLES = {
 // Pure helpers (no hooks). The parent form uses these too.
 // -----------------------------------------------------------------------------
 
-const toFollowerCount = (value) => {
-  const parsed = parseInt(String(value ?? '').replace(/[^0-9]/g, ''), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-};
-
-const getSnapshotFollowerCount = (record, platform) =>
-  (record?.selectedPlatform || 'instagram') === platform
-    ? toFollowerCount(record?.followerCount)
-    : 0;
-
 const getPitchRecord = (campaign, agreement) =>
   campaign?.pitch?.find((p) => p.userId === agreement?.user?.id);
 
+// The agreements list carries the campaign's shortlist row on user.shortlisted; a new agreement
+// builds shortlistedCreator itself.
+export const getShortlistRecord = (agreement) =>
+  agreement?.shortlistedCreator ?? agreement?.user?.shortlisted?.[0] ?? null;
+
 export const getAgreedPlatform = (campaign, agreement) =>
-  agreement?.shortlistedCreator?.selectedPlatform ||
+  getShortlistRecord(agreement)?.selectedPlatform ||
   getPitchRecord(campaign, agreement)?.selectedPlatform ||
   'instagram';
 
-export const getFollowerCountByPlatform = (campaign, agreement, platform) => {
-  const agreedFollowerCount =
-    getSnapshotFollowerCount(agreement?.shortlistedCreator, platform) ||
-    getSnapshotFollowerCount(getPitchRecord(campaign, agreement), platform);
+// The count on file for this platform and its source, in the order the backend prices agreements.
+export const getFollowerReadingByPlatform = (campaign, agreement, platform) =>
+  resolveFollowerReading({
+    platform,
+    creator: agreement?.user?.creator,
+    shortlist: getShortlistRecord(agreement),
+    pitch: getPitchRecord(campaign, agreement),
+  });
 
-  if (agreedFollowerCount > 0) return agreedFollowerCount;
-
-  const creatorData = agreement?.user?.creator;
-  // Threads has no connected account or manual column: only the snapshot counts.
-  if (!creatorData || platform === 'threads') return 0;
-
-  if (platform === 'tiktok') {
-    return creatorData.tiktokUser?.follower_count || creatorData.manualTiktokFollowerCount || 0;
-  }
-
-  return (
-    creatorData.instagramUser?.followers_count || creatorData.manualInstagramFollowerCount || 0
-  );
-};
+export const getFollowerCountByPlatform = (campaign, agreement, platform) =>
+  getFollowerReadingByPlatform(campaign, agreement, platform).followerCount;
 
 // Same minFollowers/maxFollowers tier resolution as the backend creditTierService.ts
 export const resolveTierForFollowerCount = (creditTierList, followerCount) => {
@@ -474,11 +462,17 @@ const CAgreement = ({ agreement, campaign, index, exclude, availableCredits, err
 
   const hasPlatformChanged = selectedPlatform !== agreedPlatform;
 
-  const selectedPlatformFollower = getFollowerCountByPlatform(
+  const selectedPlatformReading = getFollowerReadingByPlatform(
     campaign,
     agreement,
     selectedPlatform
   );
+  const selectedPlatformFollower = selectedPlatformReading.followerCount;
+  const followerSourceText = describeFollowerSource({
+    ...selectedPlatformReading,
+    platform: selectedPlatform,
+    readings: agreement?.user?.creator?.followerReadings,
+  });
   const mediaKitFollower = getMediaKitFollowerCount(agreement, selectedPlatform);
 
   const canEditFollowerCount = isSuperAdmin || selectedPlatformFollower <= 0;
@@ -1071,6 +1065,11 @@ const CAgreement = ({ agreement, campaign, index, exclude, availableCredits, err
               {!canEditFollowerCount && (
                 <Typography variant="caption" sx={{ color: '#637381', px: 0.25 }}>
                   Using the {platformLabel} follower count already on record for this creator.
+                </Typography>
+              )}
+              {followerSourceText && (
+                <Typography variant="caption" sx={{ display: 'block', color: '#637381', px: 0.25 }}>
+                  Source: {followerSourceText}
                 </Typography>
               )}
               {campaign?.isCreditTier && effectiveFollowerCountForTier <= 0 && (

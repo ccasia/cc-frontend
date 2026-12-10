@@ -63,6 +63,35 @@ describe('resolvePitchPlatformStats', () => {
   });
 });
 
+describe('resolvePitchPlatformStats followers', () => {
+  const stalePitch = (overrides) => ({
+    selectedPlatform: 'tiktok',
+    user: { creator: { manualTiktokFollowerCount: 2224 } },
+    ...overrides,
+  });
+  const followersOf = (pitch) => resolvePitchPlatformStats({ pitch, platform: 'tiktok' }).followers;
+
+  it('takes the scrape over a stale saved count', () => {
+    expect(followersOf(stalePitch({ followerCount: '11500' }))).toBe(11500);
+  });
+
+  it('shows nothing while the scrape runs, instead of the stale saved count', () => {
+    expect(followersOf(stalePitch({ pendingExtractionId: 'x' }))).toBeNull();
+  });
+
+  it('keeps the connected account while a scrape runs', () => {
+    const pitch = stalePitch({
+      pendingExtractionId: 'x',
+      user: { creator: { tiktokUser: { follower_count: 9000 }, manualTiktokFollowerCount: 2224 } },
+    });
+    expect(followersOf(pitch)).toBe(9000);
+  });
+
+  it('falls back to the saved count when there is no scrape', () => {
+    expect(followersOf(stalePitch({}))).toBe(2224);
+  });
+});
+
 describe('availablePitchPlatforms', () => {
   it('includes the scrape platform even without a connected account', () => {
     expect(availablePitchPlatforms(scrapedPitch)).toEqual(['instagram']);

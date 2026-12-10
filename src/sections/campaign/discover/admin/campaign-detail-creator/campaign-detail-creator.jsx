@@ -269,6 +269,8 @@ const CampaignDetailCreator = ({ campaign, campaignMutate }) => {
             creditPerVideo: creator.creditPerVideo,
             creditTierId: creator.creditTierId,
             creditTier: creator.creditTier,
+            selectedPlatform: creator.selectedPlatform,
+            followerCount: creator.followerCount,
           },
           isNew: true,
         };
@@ -298,6 +300,8 @@ const CampaignDetailCreator = ({ campaign, campaignMutate }) => {
           creditPerVideo: creator.creditPerVideo,
           creditTierId: creator.creditTierId,
           creditTier: creator.creditTier,
+          selectedPlatform: creator.selectedPlatform,
+          followerCount: creator.followerCount,
         },
         isNew: true,
       };
