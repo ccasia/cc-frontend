@@ -3,8 +3,11 @@ import PropTypes from 'prop-types';
 
 import { Box, ButtonBase, Typography } from '@mui/material';
 
+import { useAuthContext } from 'src/auth/hooks';
+
 import Iconify from 'src/components/iconify';
 
+import { NOTE_THREADS } from './api';
 import { toPlainText } from './mentions';
 import { firstName, NOTE_COLORS } from './note-parts';
 
@@ -23,6 +26,10 @@ const buttonSx = {
 };
 
 export default function RowNotesPreview({ summary, onOpen }) {
+  const { user } = useAuthContext();
+  // Admins see both threads, so a client comment is labelled. Clients (and the public link, which
+  // has no user) only ever get their own thread.
+  const isAdminViewer = Boolean(user) && user.role !== 'client';
   const handleClick = (event) => {
     // The row itself opens the pitch modal.
     event.stopPropagation();
@@ -35,13 +42,14 @@ export default function RowNotesPreview({ summary, onOpen }) {
     return (
       <ButtonBase disableRipple onClick={handleClick} sx={buttonSx}>
         <Iconify icon="solar:document-text-bold" width={14} />
-        Add note
+        {isAdminViewer ? 'Add note' : 'Comment'}
       </ButtonBase>
     );
   }
 
   const unread = summary.unreadCount || 0;
   const author = summary.lastNote ? `${firstName(latest.author?.name)}:` : 'Sidenote:';
+  const fromClient = isAdminViewer && latest.thread === NOTE_THREADS.CLIENT;
 
   return (
     <ButtonBase
@@ -65,6 +73,22 @@ export default function RowNotesPreview({ summary, onOpen }) {
         noWrap
         sx={{ fontSize: 'inherit', lineHeight: 'inherit', color: 'inherit' }}
       >
+        {fromClient && (
+          <Box
+            component="span"
+            sx={{
+              mr: 0.5,
+              px: 0.5,
+              borderRadius: 0.5,
+              fontSize: 11,
+              fontWeight: 600,
+              color: '#7A4FD6',
+              bgcolor: 'rgba(122, 79, 214, 0.1)',
+            }}
+          >
+            Client
+          </Box>
+        )}
         <Box component="b" sx={{ fontWeight: 600, color: NOTE_COLORS.text }}>
           {author}
         </Box>{' '}

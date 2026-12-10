@@ -202,7 +202,7 @@ function PublicCommentsDrawer({ token, row, approver, onClose, onPosted }) {
     posting,
     isMine: (note) =>
       String(note.author?.id || '').startsWith('guest:') && note.author?.name === myName,
-    footnote: `Posted as ${myName}. Shared with the Cult Creative team.`,
+    footnote: `Posted as ${myName}. Shared with your team. Cult Creative can read it too.`,
     post: async (text) => {
       setPosting(true);
       try {
@@ -290,6 +290,8 @@ export default function SheetApprovalView() {
       pitches: data.pitches,
       tiers: data.tiers,
       sheet: data.sheet,
+      // Custom columns the client may see, and the built-in columns admins hid from the client.
+      fields: data.fields,
       mutate,
       canReview,
       onReview: (row) => canReview(row) && setReviewRow(row),

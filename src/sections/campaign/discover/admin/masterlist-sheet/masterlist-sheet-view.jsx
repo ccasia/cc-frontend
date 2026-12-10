@@ -6,10 +6,10 @@ import React, { useRef, useMemo, useState, useEffect, useDeferredValue } from 'r
 import {
   Box,
   Link,
-  Avatar,
   Menu,
   Stack,
   Alert,
+  Avatar,
   Button,
   Tooltip,
   Checkbox,
@@ -26,50 +26,95 @@ import {
 import { fDate } from 'src/utils/format-time';
 import { getUserDisplay } from 'src/utils/user-display';
 import { formatNumber } from 'src/utils/media-kit-utils';
-import { platformMeta, formatPrimaryMetric } from 'src/utils/platform-metric';
 import axiosInstance, { endpoints } from 'src/utils/axios';
+import { platformMeta, formatPrimaryMetric } from 'src/utils/platform-metric';
 
+import { useAuthContext } from 'src/auth/hooks';
 import { OUTREACH_STATUS_OPTIONS } from 'src/contants/outreach';
 
 import Iconify from 'src/components/iconify';
 import { StatusChip, StatusSelect } from 'src/components/status-chip';
 
-import { useAuthContext } from 'src/auth/hooks';
-
-import useMasterlistRows from './use-masterlist-rows';
-import V3PitchModal from '../../client/v3-pitches/v3-pitch-modal';
 import PitchModal from '../pitch-modal';
-import PitchRemovalDialog, { isApprovedPitch } from '../../client/v3-pitches/pitch-removal-dialog';
+import SheetSummaryBar from './SheetSummaryBar';
+import useSheetExtras from './use-sheet-extras';
+import SquareCheckIcon from './square-check-icon';
+import { parseProfileQuery } from './profile-search';
+import FieldValue from './custom-columns/FieldValue';
+import useMasterlistLive from './use-masterlist-live';
+import useMasterlistRows from './use-masterlist-rows';
 import ApprovalSetupModal from '../approval-setup-modal';
-import ApprovalConfirmationModal from '../approval-confirmation-modal';
+import { getPlatformIcon } from '../../master-list-row-kit';
+import V3PitchModal from '../../client/v3-pitches/v3-pitch-modal';
+import ColumnFormPopover from './custom-columns/ColumnFormPopover';
 import matchCampaignPercentage from '../match-campaign-percentage';
+import useCustomColumns from './custom-columns/use-custom-columns';
+import { fieldIdOf, isFieldKey } from './custom-columns/constants';
+import ApprovalConfirmationModal from '../approval-confirmation-modal';
+import { toPlainText } from '../../client/v3-pitches/creator-notes/mentions';
+import useCreatorNotes from '../../client/v3-pitches/creator-notes/use-creator-notes';
+import RowNotesPreview from '../../client/v3-pitches/creator-notes/row-notes-preview';
+import { SheetOptionCell, DerivedStatusChip, ManageOptionsDialog } from './sheet-options';
+import CreatorNotesDrawer from '../../client/v3-pitches/creator-notes/creator-notes-drawer';
+import PitchRemovalDialog, { isApprovedPitch } from '../../client/v3-pitches/pitch-removal-dialog';
+import useGuestMetricsDecision from '../../client/v3-pitches/guest-extraction/use-guest-metrics-decision';
+import AutomaticCreatorScrapeDialog from '../../client/v3-pitches/guest-extraction/automatic-creator-scrape-dialog';
+import {
+  fieldSortValue,
+  formatFieldValue,
+  fieldFilterValues,
+  fieldFilterChoices,
+} from './custom-columns/utils';
 import {
   AddCreatorModal,
   PlatformCreatorModal,
   NonPlatformCreatorFormDialog,
 } from '../../client/v3-pitches/campaign-v3-pitches';
-import useGuestMetricsDecision from '../../client/v3-pitches/guest-extraction/use-guest-metrics-decision';
-import AutomaticCreatorScrapeDialog from '../../client/v3-pitches/guest-extraction/automatic-creator-scrape-dialog';
-import { getPlatformIcon } from '../../master-list-row-kit';
-import { toPlainText } from '../../client/v3-pitches/creator-notes/mentions';
-import useCreatorNotes from '../../client/v3-pitches/creator-notes/use-creator-notes';
-import RowNotesPreview from '../../client/v3-pitches/creator-notes/row-notes-preview';
-import CreatorNotesDrawer from '../../client/v3-pitches/creator-notes/creator-notes-drawer';
-import useSheetExtras from './use-sheet-extras';
-import SquareCheckIcon from './square-check-icon';
-import { SheetOptionCell, DerivedStatusChip, ManageOptionsDialog } from './sheet-options';
 import {
   COLUMNS,
+  UNSORTABLE,
   RECEIPT_META,
   STATUS_GROUPS,
   SHEET_COLUMNS,
   DEFAULT_HIDDEN,
   SUBMISSION_META,
+  canManageColumns,
   canUseCreatorNotes,
 } from './config';
 
 const HIDDEN_KEY = 'masterlist-sheet:hidden-columns';
 const ORDER_KEY = 'masterlist-sheet:column-order';
+const WIDTHS_KEY = 'masterlist-sheet:column-widths';
+
+// Column resizing: narrowest / widest a column can be dragged to, and the arrow-key step.
+const MIN_COL_W = 60;
+const MAX_COL_W = 800;
+const KEY_STEP_W = 10;
+const clampWidth = (w) => Math.round(Math.min(MAX_COL_W, Math.max(MIN_COL_W, w)));
+
+// Thin strip on a header's right edge that resizes the column; shows a blue line on the edge on hover.
+const resizeHandleSx = {
+  position: 'absolute',
+  top: 0,
+  right: 0,
+  bottom: 0,
+  width: 8,
+  cursor: 'col-resize',
+  zIndex: 1,
+  outline: 'none',
+  // Full height, flush against the column's border (the header clips anything past it).
+  '&::after': {
+    content: '""',
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 2,
+    bgcolor: 'transparent',
+    transition: 'background-color 0.15s',
+  },
+  '&:hover::after, &:focus-visible::after, &[data-resizing="true"]::after': { bgcolor: '#1340FF' },
+};
 
 const BORDER = '#E7E7E7';
 const MUTED = '#8E8E93';
@@ -154,11 +199,27 @@ function loadHidden() {
 
 const DEFAULT_ORDER = COLUMNS.map((c) => c.key);
 
-// Saved column order; drops keys that no longer exist and appends new columns at the end.
+// Saved column widths: { columnKey: px }. Columns not in it use their default width.
+function loadWidths() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(WIDTHS_KEY) || '{}');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+    return Object.fromEntries(
+      Object.entries(saved).filter(([, w]) => typeof w === 'number' && Number.isFinite(w))
+    );
+  } catch {
+    return {};
+  }
+}
+
+// Saved column order: built-in columns that still exist, plus custom columns ("field:<id>"),
+// which are matched to the campaign's columns once they load (see effectiveOrder).
 function loadOrder() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(ORDER_KEY) || '[]');
-    const known = Array.isArray(saved) ? saved.filter((k) => DEFAULT_ORDER.includes(k)) : [];
+    const known = Array.isArray(saved)
+      ? saved.filter((k) => typeof k === 'string' && (DEFAULT_ORDER.includes(k) || isFieldKey(k)))
+      : [];
     return [...known, ...DEFAULT_ORDER.filter((k) => !known.includes(k))];
   } catch {
     return DEFAULT_ORDER;
@@ -236,6 +297,115 @@ const textValue = (key, r) =>
   })[key];
 
 const NOT_SET = 'NOT_SET';
+// Cmd+F / Ctrl+F jumps to the sheet's search, since the browser's find can't see rows not drawn yet.
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+const FIND_SHORTCUT = IS_MAC ? '⌘F' : 'Ctrl+F';
+const PAUSED_FILTER_HINT = 'Filters are off while searching by link';
+const NO_FIELD_VALUES = {};
+const NO_TIERS = [];
+
+// Header sorting. The derived statuses (Submission, Receipt) sort most urgent first.
+// Status: Pending review > Sent to client > Approved > Maybe > Rejected > Withdrawn. Statuses that
+// show under the same name share a rank (e.g. the agreement stages count as Approved).
+const STATUS_RANK = {
+  PENDING_REVIEW: 0,
+  SENT_TO_CLIENT: 1,
+  INVITED: 1,
+  SENT_TO_CLIENT_WITH_COMMENTS: 1,
+  AWAITING_APPROVAL: 1,
+  APPROVED: 2,
+  AGREEMENT_PENDING: 2,
+  AGREEMENT_SUBMITTED: 2,
+  MAYBE: 3,
+  REJECTED: 4,
+  WITHDRAWN: 5,
+};
+const SUBMISSION_ORDER = Object.keys(SUBMISSION_META);
+const RECEIPT_ORDER = Object.keys(RECEIPT_META);
+// Outreach: the order of its dropdown (Outreached, Discussing, Confirmed, Rejected, Interested,
+// Followed up, Unresponsive).
+const OUTREACH_ORDER = OUTREACH_STATUS_OPTIONS.map((o) => o.value);
+
+/** Index in `list`, or null when missing (empty cells sort last). */
+const rankIn = (list, value) => {
+  const i = list.indexOf(value);
+  return i === -1 ? null : i;
+};
+
+const lower = (v) => (v ? String(v).toLowerCase() : null);
+const numberOrNull = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+
+/** Built-in column value a row sorts on (null = empty). `ctx` has the tier and option orders. */
+const builtinSortValue = (key, r, ctx) => {
+  switch (key) {
+    case 'name':
+      return lower(r.name);
+    case 'status':
+      return STATUS_RANK[r.status] ?? null;
+    case 'outreach':
+      return rankIn(OUTREACH_ORDER, r.outreachStatus);
+    case 'platform':
+      return lower(platformLabel(r.platform));
+    case 'handle':
+      return lower(r.username);
+    case 'followers':
+      return numberOrNull(r.followers);
+    case 'er':
+      return numberOrNull(r.engagementRate);
+    case 'tier':
+      return ctx.tierRank(r.tierName);
+    case 'credits':
+      return numberOrNull(r.credits);
+    case 'products':
+      return lower(r.products);
+    case 'angle':
+    case 'recipe':
+      return r[key] ? rankIn(ctx.optionIds[key], r[key].id) : null;
+    case 'submission':
+      return r.submission ? rankIn(SUBMISSION_ORDER, r.submission.stage) : null;
+    case 'receipt':
+      return rankIn(RECEIPT_ORDER, r.receipt);
+    case 'email':
+      return lower(r.email);
+    case 'phone':
+      return lower(r.phone);
+    case 'added':
+      return r.createdAt ? new Date(r.createdAt).getTime() : null;
+    default:
+      return null;
+  }
+};
+
+/** Ascending compare with empty values last whichever way the column is sorted. */
+const compareSortValues = (a, b, dir) => {
+  if (a === null && b === null) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  let result;
+  if (typeof a === 'number' && typeof b === 'number') result = a - b;
+  else result = String(a).localeCompare(String(b), undefined, { numeric: true });
+  return dir === 'desc' ? -result : result;
+};
+
+// Header click: ascending, then descending, then back to the sheet's own order.
+const nextSort = (sort, key) => {
+  if (sort?.key !== key) return { key, dir: 'asc' };
+  if (sort.dir === 'asc') return { key, dir: 'desc' };
+  return null;
+};
+
+/** Arrow beside a sorted column's name. */
+function SortArrow({ dir }) {
+  return (
+    <Iconify
+      icon={dir === 'asc' ? 'eva:arrow-upward-fill' : 'eva:arrow-downward-fill'}
+      width={14}
+      sx={{ color: BLUE, flexShrink: 0 }}
+    />
+  );
+}
+
+SortArrow.propTypes = { dir: PropTypes.oneOf(['asc', 'desc']).isRequired };
 
 /**
  * Copy text, resolving true/false. The async clipboard can hang (unfocused window, pending
@@ -412,7 +582,7 @@ const SEARCH_DELAY_MS = 200;
  * The search box keeps its own text, so typing only re-renders this input. The sheet gets the
  * text once typing pauses, instead of redrawing every row on each keystroke.
  */
-function SheetSearch({ onSearch }) {
+function SheetSearch({ onSearch, inputRef }) {
   const [value, setValue] = useState('');
 
   useEffect(() => {
@@ -423,14 +593,45 @@ function SheetSearch({ onSearch }) {
   return (
     <TextField
       size="small"
-      placeholder="Search creators"
+      placeholder="Search or paste a profile link"
       value={value}
       onChange={(e) => setValue(e.target.value)}
-      sx={{ width: { xs: '100%', sm: 260 }, bgcolor: '#FFFFFF' }}
+      inputRef={inputRef}
+      inputProps={{ 'aria-label': 'Search creators, or paste a profile link' }}
+      sx={{ width: { xs: '100%', sm: 300 }, bgcolor: '#FFFFFF' }}
       InputProps={{
         startAdornment: (
           <InputAdornment position="start">
             <Iconify icon="eva:search-fill" width={18} sx={{ color: MUTED }} />
+          </InputAdornment>
+        ),
+        endAdornment: value ? (
+          <InputAdornment position="end">
+            <IconButton
+              size="small"
+              aria-label="Clear search"
+              onClick={() => setValue('')}
+              sx={{ p: 0.25 }}
+            >
+              <Iconify icon="eva:close-fill" width={16} />
+            </IconButton>
+          </InputAdornment>
+        ) : (
+          <InputAdornment position="end">
+            <Box
+              component="kbd"
+              sx={{
+                px: 0.5,
+                borderRadius: 0.5,
+                border: `1px solid ${BORDER}`,
+                fontFamily: 'inherit',
+                fontSize: 11,
+                color: MUTED,
+                lineHeight: 1.6,
+              }}
+            >
+              {FIND_SHORTCUT}
+            </Box>
           </InputAdornment>
         ),
       }}
@@ -438,7 +639,42 @@ function SheetSearch({ onSearch }) {
   );
 }
 
-SheetSearch.propTypes = { onSearch: PropTypes.func.isRequired };
+SheetSearch.propTypes = {
+  onSearch: PropTypes.func.isRequired,
+  inputRef: PropTypes.object,
+};
+
+/** Empty sheet after a profile-link search: the creator isn't on this list (or the link isn't a profile). */
+function ProfileNotFound({ query, onAdd }) {
+  if (query.notProfile) {
+    return "That link isn't a profile. Paste the creator's profile link, e.g. instagram.com/username.";
+  }
+  return (
+    <Stack alignItems="center" spacing={1}>
+      <span>
+        <Box component="strong" sx={{ color: '#221f20' }}>
+          @{query.handle}
+        </Box>{' '}
+        isn&apos;t on this list.
+      </span>
+      {onAdd && (
+        <Button
+          size="small"
+          onClick={onAdd}
+          startIcon={<Iconify icon="fluent:people-add-28-filled" width={16} />}
+          sx={{ color: BLUE }}
+        >
+          Add creators
+        </Button>
+      )}
+    </Stack>
+  );
+}
+
+ProfileNotFound.propTypes = {
+  query: PropTypes.shape({ handle: PropTypes.string, notProfile: PropTypes.bool }).isRequired,
+  onAdd: PropTypes.func,
+};
 
 /** Same shape as the client Creator Master List gives PitchModal (campaign-creator-master-list-client.jsx). */
 export function toClientPitch(pitch, campaign) {
@@ -518,6 +754,7 @@ export default function MasterlistSheetView({
   const isPublic = Boolean(publicLink);
   const {
     rows: baseRows,
+    tiers,
     isLoading,
     isError,
     mutate,
@@ -535,6 +772,24 @@ export default function MasterlistSheetView({
   const isAdmin = !isPublic && ['admin', 'superadmin'].includes(user?.role);
   const isClientUser = !isPublic && user?.role === 'client';
   const canEditSheet = isAdmin && !isDisabled;
+
+  // Custom columns, and which columns the client sees (admins who run the campaign pick).
+  let columnsMode = 'read';
+  if (isPublic) columnsMode = 'preset';
+  else if (canManageColumns(user, campaign)) columnsMode = 'manage';
+  const custom = useCustomColumns({
+    campaignId: campaign?.id,
+    mode: columnsMode,
+    preset: isPublic ? publicLink.fields : null,
+    hidesForViewer: isPublic || isClientUser,
+  });
+  const canEditFields = custom.canManage && !isDisabled;
+  const fieldById = useMemo(() => new Map(custom.fields.map((f) => [f.id, f])), [custom.fields]);
+  // Create / edit a custom column beside the Columns menu: null, or { anchor, field } (anchor
+  // is the menu; field unset = new column).
+  const [columnForm, setColumnForm] = useState(null);
+  // The Columns menu's panel, from a click inside it.
+  const menuPanelOf = (event) => event.currentTarget.closest('.MuiPaper-root');
   const [managingColumn, setManagingColumn] = useState(null);
   // The campaign's magic link: the client's view of this sheet without logging in. One click
   // gets (or makes) it and copies it; no creators to pick. Each copy restarts its 7 days.
@@ -597,9 +852,11 @@ export default function MasterlistSheetView({
           recipe: sheetValueOf(r.creatorId, 'RECIPE'),
           submission: status?.submission ?? null,
           receipt: status?.receipt ?? null,
+          // Custom column values: { fieldId: value }
+          fieldValues: custom.valuesByCreator.get(r.creatorId) || NO_FIELD_VALUES,
         };
       }),
-    [baseRows, notesByCreator, sheetStatuses, sheetValueOf]
+    [baseRows, notesByCreator, sheetStatuses, sheetValueOf, custom.valuesByCreator]
   );
 
   const handleSheetValue = async (r, column, optionId) => {
@@ -619,9 +876,29 @@ export default function MasterlistSheetView({
   }, [notes.openCreatorId, rows]);
 
   const [search, setSearch] = useState('');
+  const searchInputRef = useRef(null);
+
+  // Cmd+F / Ctrl+F goes to the sheet's search, so pasting a profile link works as it does in
+  // Google Sheets. Pressed again while in the search, the browser's own find opens.
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f')
+        return;
+      const input = searchInputRef.current;
+      // Not while a dialog or menu is open (its focus trap would pull focus straight back).
+      if (!input || document.activeElement === input || e.target.closest?.('.MuiModal-root'))
+        return;
+      e.preventDefault();
+      input.focus();
+      input.select();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [grouped, setGrouped] = useState(true);
   const [hidden, setHidden] = useState(loadHidden);
   const [order, setOrder] = useState(loadOrder);
+  const [widths, setWidths] = useState(loadWidths);
   const [dragKey, setDragKey] = useState(null);
   const [overKey, setOverKey] = useState(null);
   const [columnsAnchor, setColumnsAnchor] = useState(null);
@@ -635,19 +912,130 @@ export default function MasterlistSheetView({
     try {
       window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
       window.localStorage.setItem(ORDER_KEY, JSON.stringify(order));
+      window.localStorage.setItem(WIDTHS_KEY, JSON.stringify(widths));
     } catch {
       // Storage blocked: the choice just won't be remembered.
     }
-  }, [hidden, order]);
+  }, [hidden, order, widths]);
+
+  // A column's width: what this person dragged it to, else its default.
+  const widthOf = (c) => widths[c.key] ?? c.width;
+
+  // Column resizing. While dragging, the <col> and the table are sized directly (no re-render,
+  // so a 1,000-row sheet stays smooth); the width is saved when the drag ends.
+  const tableRef = useRef(null);
+  const resizeRef = useRef(null);
+
+  const startResize = (e, c) => {
+    if (e.button !== 0) return;
+    // Not a header click (sort) or a column move.
+    e.preventDefault();
+    e.stopPropagation();
+    const table = tableRef.current;
+    const col = table?.querySelector(`col[data-col="${CSS.escape(c.key)}"]`);
+    if (!table || !col) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.dataset.resizing = 'true';
+    resizeRef.current = {
+      key: c.key,
+      startX: e.clientX,
+      startWidth: widthOf(c),
+      width: widthOf(c),
+      startTableWidth: table.offsetWidth,
+      col,
+      table,
+    };
+    document.body.style.cursor = 'col-resize';
+  };
+
+  const moveResize = (e) => {
+    const drag = resizeRef.current;
+    if (!drag) return;
+    drag.width = clampWidth(drag.startWidth + e.clientX - drag.startX);
+    drag.col.style.width = `${drag.width}px`;
+    drag.table.style.width = `${drag.startTableWidth + drag.width - drag.startWidth}px`;
+  };
+
+  const endResize = (e) => {
+    const drag = resizeRef.current;
+    if (!drag) return;
+    resizeRef.current = null;
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+    delete e.currentTarget.dataset.resizing;
+    document.body.style.cursor = '';
+    // Hand the table's width back to React (it's worked out from the saved widths).
+    drag.table.style.width = '';
+    if (drag.width !== drag.startWidth) {
+      setWidths((prev) => ({ ...prev, [drag.key]: drag.width }));
+    }
+  };
+
+  // Double-click: back to the column's default width.
+  const resetWidth = (key) =>
+    setWidths((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)));
+
+  // Arrow keys on a focused handle: 10px at a time.
+  const nudgeWidth = (e, c) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const step = e.key === 'ArrowRight' ? KEY_STEP_W : -KEY_STEP_W;
+    setWidths((prev) => ({ ...prev, [c.key]: clampWidth((prev[c.key] ?? c.width) + step) }));
+  };
+
+  const resizeHandle = (c) => (
+    <Box
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={`Resize ${c.label}`}
+      aria-valuenow={widthOf(c)}
+      aria-valuemin={MIN_COL_W}
+      aria-valuemax={MAX_COL_W}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset"
+      draggable={false}
+      onPointerDown={(e) => startResize(e, c)}
+      onPointerMove={moveResize}
+      onPointerUp={endResize}
+      onPointerCancel={endResize}
+      // Swallow the click the resize ends with, so it doesn't sort the column.
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => {
+        e.stopPropagation();
+        resetWidth(c.key);
+      }}
+      onDragStart={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      onKeyDown={(e) => nudgeWidth(e, c)}
+      sx={resizeHandleSx}
+    />
+  );
+
+  // Built-in columns, then the campaign's custom columns.
+  const allColumns = useMemo(() => [...COLUMNS, ...custom.columns], [custom.columns]);
+  // The saved order applied to the columns this campaign has; new columns go at the end.
+  const effectiveOrder = useMemo(() => {
+    const keys = allColumns.map((c) => c.key);
+    const known = order.filter((k) => keys.includes(k));
+    return [...known, ...keys.filter((k) => !known.includes(k))];
+  }, [order, allColumns]);
+  // Moving a column keeps other campaigns' custom columns in the saved order.
+  const moveColumn = (from, to) =>
+    setOrder((prev) => [
+      ...moveKey(effectiveOrder, from, to),
+      ...prev.filter((k) => isFieldKey(k) && !effectiveOrder.includes(k)),
+    ]);
 
   // No. and Name stay fixed on the left; every other column can be dragged into a new spot.
-  // Admin-only columns (Receipt) are left out for clients.
+  // Admin-only columns (Receipt) and columns admins hid from the client are left out for clients.
   const orderedColumns = useMemo(
     () =>
-      order
-        .map((key) => COLUMNS.find((c) => c.key === key))
-        .filter((c) => c && (isAdmin || !c.adminOnly)),
-    [order, isAdmin]
+      effectiveOrder
+        .map((key) => allColumns.find((c) => c.key === key))
+        .filter((c) => c && (isAdmin || !c.adminOnly) && !custom.hiddenBuiltins.has(c.key)),
+    [effectiveOrder, allColumns, isAdmin, custom.hiddenBuiltins]
   );
   // Memoized: the rows (SheetRow) only redraw when this array actually changes.
   const visibleColumns = useMemo(
@@ -663,6 +1051,11 @@ export default function MasterlistSheetView({
   const headerDragProps = (key) => ({
     draggable: true,
     onDragStart: (e) => {
+      // Resizing from the header's edge, not moving the column.
+      if (resizeRef.current) {
+        e.preventDefault();
+        return;
+      }
       e.dataTransfer.effectAllowed = 'move';
       // Firefox needs data set for the drag to start
       e.dataTransfer.setData('text/plain', key);
@@ -675,7 +1068,7 @@ export default function MasterlistSheetView({
     },
     onDrop: (e) => {
       e.preventDefault();
-      if (dragKey) setOrder((prev) => moveKey(prev, dragKey, key));
+      if (dragKey) moveColumn(dragKey, key);
       endDrag();
     },
     onDragEnd: endDrag,
@@ -684,7 +1077,7 @@ export default function MasterlistSheetView({
   // Blue line on the side the dragged column will land.
   const dropIndicator = (key) => {
     if (!dragKey || overKey !== key || dragKey === key) return {};
-    const movingRight = order.indexOf(dragKey) < order.indexOf(key);
+    const movingRight = effectiveOrder.indexOf(dragKey) < effectiveOrder.indexOf(key);
     return movingRight
       ? { boxShadow: `inset -3px 0 0 ${BLUE}` }
       : { boxShadow: `inset 3px 0 0 ${BLUE}` };
@@ -740,12 +1133,16 @@ export default function MasterlistSheetView({
         }))
       );
     });
+    custom.columns.forEach((c) => {
+      const choices = fieldFilterChoices(c.field);
+      if (choices) choicesByKey[c.key] = withNotSet(choices);
+    });
 
     // Same order as the columns; Receipt only for admins (orderedColumns already drops it).
     return orderedColumns
       .filter((c) => choicesByKey[c.key])
       .map((c) => ({ key: c.key, label: c.label, choices: choicesByKey[c.key] }));
-  }, [rows, extras.options, orderedColumns]);
+  }, [rows, extras.options, orderedColumns, custom.columns]);
 
   const filterGroupByKey = useMemo(
     () => Object.fromEntries(filterGroups.map((g) => [g.key, g])),
@@ -788,12 +1185,45 @@ export default function MasterlistSheetView({
   // as lower-priority work, so typing never waits on the table.
   const deferredSearch = useDeferredValue(search);
 
+  const emptyMessage = rows.length
+    ? 'No creators match your search.'
+    : 'No creators in this campaign yet.';
+
+  // A pasted profile link or @handle, else null (plain text search).
+  const profileQuery = useMemo(() => parseProfileQuery(deferredSearch), [deferredSearch]);
+  // A link search ignores the filters, so their on-state (blue funnels, Unread notes) greys out.
+  const filtersPaused = Boolean(profileQuery);
+
   const filtered = useMemo(() => {
+    // A profile link or @handle: an exact handle match over every creator. Filters don't apply,
+    // so a filter can never make a creator who's on the list look missing.
+    if (profileQuery) {
+      return profileQuery.handle ? rows.filter((r) => r.handles.includes(profileQuery.handle)) : [];
+    }
     const q = deferredSearch.trim().toLowerCase();
+    // The values a row matches for a column's filter: one for built-in columns; for custom
+    // columns, each option a multi-select cell has. null: the column is gone (deleted by
+    // someone), so its filter no longer applies.
+    const rowFilterValues = (key, r) => {
+      if (!isFieldKey(key)) return [filterValue(key, r)];
+      const field = fieldById.get(fieldIdOf(key));
+      if (!field) return null;
+      const values = fieldFilterValues(field, r.fieldValues[field.id]);
+      return values.length ? values : [NOT_SET];
+    };
     return rows.filter((r) => {
       if (
         q &&
-        ![r.name, r.username, r.email, r.products, r.latestComment]
+        ![
+          r.name,
+          r.username,
+          ...r.handles,
+          r.email,
+          r.products,
+          r.latestComment,
+          // Custom column text, e.g. a tracking number
+          ...custom.fields.map((f) => formatFieldValue(f, r.fieldValues[f.id])),
+        ]
           .join(' ')
           .toLowerCase()
           .includes(q)
@@ -801,11 +1231,75 @@ export default function MasterlistSheetView({
         return false;
       }
       if (unreadOnly && !(r.notesSummary?.unreadCount > 0)) return false;
-      return Object.entries(filters).every(
-        ([key, values]) => !values.length || values.includes(filterValue(key, r))
-      );
+      return Object.entries(filters).every(([key, values]) => {
+        if (!values.length) return true;
+        const rowValues = rowFilterValues(key, r);
+        return rowValues === null || rowValues.some((v) => values.includes(v));
+      });
     });
-  }, [rows, deferredSearch, filters, unreadOnly]);
+  }, [rows, deferredSearch, profileQuery, filters, unreadOnly, custom.fields, fieldById]);
+
+  // Header sorting: { key, dir } or null for the sheet's own order (newest first).
+  const [sort, setSort] = useState(null);
+  const toggleSort = (key) => setSort((prev) => nextSort(prev, key));
+
+  // Smallest tier first (tiers come ordered by followers); tiers no longer active go after.
+  const tierRank = useMemo(() => {
+    const names = (tiers || []).map((t) => t.name);
+    return (name) => {
+      if (!name) return null;
+      const i = names.indexOf(name);
+      return i === -1 ? names.length : i;
+    };
+  }, [tiers]);
+
+  const sorted = useMemo(() => {
+    if (!sort) return filtered;
+    const ctx = {
+      tierRank,
+      optionIds: Object.fromEntries(
+        SHEET_COLUMNS.map((c) => [c.key, (extras.options[c.sheetColumn] || []).map((o) => o.id)])
+      ),
+    };
+    const field = isFieldKey(sort.key) ? fieldById.get(fieldIdOf(sort.key)) : null;
+    const valueOf = (r) =>
+      field ? fieldSortValue(field, r.fieldValues[field.id]) : builtinSortValue(sort.key, r, ctx);
+    return filtered
+      .map((r) => ({ r, v: valueOf(r) }))
+      .sort((a, b) => compareSortValues(a.v, b.v, sort.dir))
+      .map(({ r }) => r);
+  }, [filtered, sort, tierRank, extras.options, fieldById]);
+
+  // A sorted column that's no longer shown (unticked, deleted) stops sorting, so the order
+  // never comes from a column you can't see.
+  useEffect(() => {
+    if (sort && sort.key !== 'name' && !visibleColumns.some((c) => c.key === sort.key)) {
+      setSort(null);
+    }
+  }, [sort, visibleColumns]);
+
+  // Tier counters: creators still on the list (not rejected / withdrawn) per tier.
+  const tierCounts = useMemo(() => {
+    const byTier = new Map();
+    rows.forEach((r) => {
+      if (r.group === 'dropped') return;
+      const key = r.tierName || NOT_SET;
+      const entry = byTier.get(key) || { value: key, total: 0, confirmed: 0 };
+      entry.total += 1;
+      if (r.group === 'confirmed') entry.confirmed += 1;
+      byTier.set(key, entry);
+    });
+    return [...byTier.values()].sort(
+      (a, b) =>
+        compareSortValues(
+          a.value === NOT_SET ? null : tierRank(a.value),
+          b.value === NOT_SET ? null : tierRank(b.value),
+          'asc'
+        ) || String(a.value).localeCompare(String(b.value))
+    );
+  }, [rows, tierRank]);
+  const showTierCounts =
+    tierCounts.some((t) => t.value !== NOT_SET) && !custom.hiddenBuiltins.has('tier');
 
   // Client "Send list for approval": only creators still waiting on the client can be ticked.
   const canSelectForApproval = isClientUser && !isDisabled;
@@ -826,28 +1320,28 @@ export default function MasterlistSheetView({
     .map((r) => toClientPitch(r.pitch, campaign));
 
   const sections = useMemo(() => {
-    if (!grouped) return [{ key: 'all', label: null, rows: filtered }];
+    if (!grouped) return [{ key: 'all', label: null, rows: sorted }];
     return STATUS_GROUPS.map((g) => ({
       key: g.key,
       label: g.label,
-      rows: filtered.filter((r) => r.group === g.key),
+      rows: sorted.filter((r) => r.group === g.key),
     })).filter((s) => s.rows.length);
-  }, [filtered, grouped]);
+  }, [sorted, grouped]);
 
   // Big sheets: draw the first rows, then more as the bottom scrolls into view. Counts, totals,
   // search and filters always cover every creator; only drawing is deferred.
   const [renderLimit, setRenderLimit] = useState(RENDER_PAGE);
   const scrollBoxRef = useRef(null);
   const visibleRowCount = sections.reduce(
-    (n, s) => n + (s.label && collapsed.includes(s.key) ? 0 : s.rows.length),
+    (n, s) => n + (!profileQuery && s.label && collapsed.includes(s.key) ? 0 : s.rows.length),
     0
   );
   const hasMoreRows = visibleRowCount > renderLimit;
 
-  // A new search, filter or grouping starts from the top again.
+  // A new search, filter, sort or grouping starts from the top again.
   useEffect(() => {
     setRenderLimit(RENDER_PAGE);
-  }, [filtered, grouped]);
+  }, [sorted, grouped]);
 
   // Uses the scroll position, not an IntersectionObserver: an observer only fires when
   // visibility changes, so if the bottom was already showing when a batch finished drawing it
@@ -897,6 +1391,15 @@ export default function MasterlistSheetView({
     mutate();
     campaignMutate?.();
   };
+
+  // Live: other people's changes (status, outreach, creators added or removed, Angle / Recipe,
+  // submissions, receipts) show up without a reload. The public link has no login, so no socket.
+  useMasterlistLive({
+    campaignId: campaign?.id,
+    enabled: !isPublic,
+    onPitches: refresh,
+    onSheet: extras.refresh,
+  });
 
   // Add creators: the same chooser and dialogs as the Creator Master List tab.
   const queryClient = useQueryClient();
@@ -952,8 +1455,16 @@ export default function MasterlistSheetView({
   // eslint-disable-next-line no-unused-vars
   const exportCsv = () => {
     const header = ['No', 'Name', ...visibleColumns.map((c) => c.label)];
-    const lines = filtered.map((r, i) =>
-      [i + 1, r.name, ...visibleColumns.map((c) => textValue(c.key, r))].map(csv).join(',')
+    const lines = sorted.map((r, i) =>
+      [
+        i + 1,
+        r.name,
+        ...visibleColumns.map((c) =>
+          c.field ? formatFieldValue(c.field, r.fieldValues[c.field.id]) : textValue(c.key, r)
+        ),
+      ]
+        .map(csv)
+        .join(',')
     );
     const blob = new Blob([[header.map(csv).join(','), ...lines].join('\n')], {
       type: 'text/csv;charset=utf-8',
@@ -1074,8 +1585,20 @@ export default function MasterlistSheetView({
         );
       case 'receipt':
         return <DerivedStatusChip meta={r.receipt && RECEIPT_META[r.receipt]} />;
-      default:
-        return null;
+      default: {
+        const field = isFieldKey(key) ? fieldById.get(fieldIdOf(key)) : null;
+        if (!field) return null;
+        return (
+          <FieldValue
+            field={field}
+            value={r.fieldValues[field.id]}
+            dense
+            // Guest rows without a creator account have nothing to save the value on.
+            disabled={!canEditFields || !r.creatorId}
+            onSave={(value) => custom.setValue(field.id, r.creatorId, value)}
+          />
+        );
+      }
     }
   };
 
@@ -1105,8 +1628,23 @@ export default function MasterlistSheetView({
   const cellDeps = useMemo(
     () => ({}),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [extras.options, isDisabled, isAdmin, canEditSheet, commentsEnabled, isPublic, publicLink]
+    [
+      extras.options,
+      isDisabled,
+      isAdmin,
+      canEditSheet,
+      commentsEnabled,
+      isPublic,
+      publicLink,
+      fieldById,
+      canEditFields,
+    ]
   );
+
+  const sortAria = (key) => {
+    if (sort?.key !== key) return 'none';
+    return sort.dir === 'asc' ? 'ascending' : 'descending';
+  };
 
   if (isLoading) {
     return (
@@ -1125,7 +1663,7 @@ export default function MasterlistSheetView({
   const tableWidth =
     NO_W +
     NAME_W +
-    visibleColumns.reduce((sum, c) => sum + c.width, 0) +
+    visibleColumns.reduce((sum, c) => sum + widthOf(c), 0) +
     (showActions ? ACTIONS_W : 0);
   let rowNumber = 0;
   // Rows drawn so far this render (see renderLimit)
@@ -1134,11 +1672,9 @@ export default function MasterlistSheetView({
   return (
     <Stack spacing={1.5}>
       <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
-        <SheetSearch onSearch={setSearch} />
-        <Typography sx={{ fontSize: 13, color: MUTED, mr: 'auto' }}>
-          {summary.total} creators · {summary.confirmed} confirmed · {summary.credits} credits
-          {campaign?.campaignCredits != null ? ` of ${campaign.campaignCredits}` : ''}
-        </Typography>
+        <SheetSearch onSearch={setSearch} inputRef={searchInputRef} />
+        {/* Totals are in the bar at the bottom of the page; this pushes the buttons right. */}
+        <Box sx={{ flex: 1 }} />
         {canEditSheet && (
           <Button
             onClick={() => setAddOpen(true)}
@@ -1172,15 +1708,17 @@ export default function MasterlistSheetView({
         {commentsEnabled && !isPublic && (
           <Button
             aria-pressed={unreadOnly}
+            title={filtersPaused && unreadOnly ? PAUSED_FILTER_HINT : undefined}
             onClick={() => setUnreadOnly((v) => !v)}
             startIcon={<Iconify icon="eva:message-circle-fill" width={16} />}
             sx={{
               ...toolbarButtonSx,
-              ...(unreadOnly && {
-                bgcolor: 'rgba(19, 64, 255, 0.08)',
-                border: `1.5px solid ${BLUE}`,
-                borderBottom: `3px solid ${BLUE}`,
-              }),
+              ...(unreadOnly &&
+                !filtersPaused && {
+                  bgcolor: 'rgba(19, 64, 255, 0.08)',
+                  border: `1.5px solid ${BLUE}`,
+                  borderBottom: `3px solid ${BLUE}`,
+                }),
             }}
           >
             Unread notes
@@ -1232,44 +1770,124 @@ export default function MasterlistSheetView({
         onClose={() => setColumnsAnchor(null)}
         // Two columns of compact rows so the list stays short
         MenuListProps={{
-          sx: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(140px, 1fr))', py: 0.5 },
+          sx: {
+            display: 'grid',
+            gridTemplateColumns: `repeat(2, minmax(${custom.canManage ? 190 : 140}px, 1fr))`,
+            py: 0.5,
+          },
         }}
       >
-        {orderedColumns.map((c) => (
+        {orderedColumns.map((c) => {
+          // Receipt is admin-only: never shown to clients, so its eye is locked.
+          const blocked = Boolean(c.adminOnly);
+          const hiddenFromClient = blocked || custom.isClientHidden(c.key);
+          let eyeIcon = 'eva:eye-fill';
+          let eyeHint = 'The client sees this column. Click to hide it from them.';
+          if (blocked) {
+            eyeIcon = 'eva:lock-fill';
+            eyeHint = 'Never shown to clients';
+          } else if (hiddenFromClient) {
+            eyeIcon = 'eva:eye-off-fill';
+            eyeHint = 'Hidden from the client. Click to show it to them.';
+          }
+          return (
+            <MenuItem
+              key={c.key}
+              dense
+              onClick={() =>
+                setHidden((prev) =>
+                  prev.includes(c.key) ? prev.filter((k) => k !== c.key) : [...prev, c.key]
+                )
+              }
+              sx={{ minHeight: 30, py: 0.25, pl: 1, pr: custom.canManage ? 0.5 : 1.5 }}
+            >
+              <Checkbox
+                size="small"
+                checked={!hidden.includes(c.key)}
+                icon={<SquareCheckIcon />}
+                checkedIcon={<SquareCheckIcon checked />}
+                sx={{ p: 0.25, mr: 0.75 }}
+              />
+              <ListItemText
+                primary={c.label}
+                primaryTypographyProps={{ fontSize: 13, noWrap: true }}
+              />
+              {c.field && canEditFields && (
+                <Tooltip title="Edit column" placement="top">
+                  <IconButton
+                    size="small"
+                    aria-label={`Edit ${c.label}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setColumnForm({ anchor: menuPanelOf(e), field: c.field });
+                    }}
+                    sx={{ p: 0.5, color: MUTED, '&:hover': { color: BLUE } }}
+                  >
+                    <Iconify icon="solar:pen-bold" width={14} />
+                  </IconButton>
+                </Tooltip>
+              )}
+              {custom.canManage && (
+                <Tooltip title={eyeHint} placement="top">
+                  {/* span: a disabled button can't show a tooltip */}
+                  <span>
+                    <IconButton
+                      size="small"
+                      disabled={blocked || isDisabled}
+                      aria-label={`${hiddenFromClient ? 'Show' : 'Hide'} ${c.label} for the client`}
+                      aria-pressed={!hiddenFromClient}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // The hook shows the error; the eye switches back on its own.
+                        custom.toggleClientHidden(c.key).catch(() => {});
+                      }}
+                      sx={{
+                        p: 0.5,
+                        color: hiddenFromClient ? '#D4321C' : MUTED,
+                        '&:hover': { color: hiddenFromClient ? '#D4321C' : BLUE },
+                      }}
+                    >
+                      <Iconify icon={eyeIcon} width={16} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              )}
+            </MenuItem>
+          );
+        })}
+        {canEditFields && (
           <MenuItem
-            key={c.key}
             dense
-            onClick={() =>
-              setHidden((prev) =>
-                prev.includes(c.key) ? prev.filter((k) => k !== c.key) : [...prev, c.key]
-              )
-            }
-            sx={{ minHeight: 30, py: 0.25, pl: 1, pr: 1.5 }}
+            onClick={(e) => setColumnForm({ anchor: menuPanelOf(e) })}
+            sx={{
+              gridColumn: '1 / -1',
+              borderTop: `1px solid ${BORDER}`,
+              mt: 0.5,
+              pt: 1,
+              fontSize: 13,
+              fontWeight: 600,
+              color: BLUE,
+            }}
           >
-            <Checkbox
-              size="small"
-              checked={!hidden.includes(c.key)}
-              icon={<SquareCheckIcon />}
-              checkedIcon={<SquareCheckIcon checked />}
-              sx={{ p: 0.25, mr: 0.75 }}
-            />
-            <ListItemText primary={c.label} primaryTypographyProps={{ fontSize: 13 }} />
+            <Iconify icon="mingcute:add-line" width={16} sx={{ mr: 0.75 }} />
+            Add a column
           </MenuItem>
-        ))}
+        )}
         <MenuItem
           dense
-          disabled={order.join() === DEFAULT_ORDER.join()}
-          onClick={() => setOrder(DEFAULT_ORDER)}
+          disabled={order.join() === DEFAULT_ORDER.join() && !Object.keys(widths).length}
+          onClick={() => {
+            setOrder(DEFAULT_ORDER);
+            setWidths({});
+          }}
           sx={{
             gridColumn: '1 / -1',
-            borderTop: `1px solid ${BORDER}`,
-            mt: 0.5,
-            pt: 1,
+            ...(!canEditFields && { borderTop: `1px solid ${BORDER}`, mt: 0.5, pt: 1 }),
             fontSize: 13,
             color: BLUE,
           }}
         >
-          Reset column order
+          Reset column order and widths
         </MenuItem>
       </Menu>
 
@@ -1280,12 +1898,16 @@ export default function MasterlistSheetView({
           border: `1px solid ${BORDER}`,
           borderRadius: 1,
           overflow: 'auto',
+          // A sideways trackpad swipe that reaches the edge stays in the sheet, instead of the
+          // browser taking it as Back and leaving the campaign. Vertical still hands off to the page.
+          overscrollBehaviorX: 'contain',
           maxHeight: 'calc(100vh - 240px)',
           bgcolor: '#FFFFFF',
         }}
       >
         <Box
           component="table"
+          ref={tableRef}
           sx={{
             borderCollapse: 'separate',
             borderSpacing: 0,
@@ -1298,7 +1920,7 @@ export default function MasterlistSheetView({
             <col style={{ width: NO_W }} />
             <col style={{ width: NAME_W }} />
             {visibleColumns.map((c) => (
-              <col key={c.key} style={{ width: c.width }} />
+              <col key={c.key} data-col={c.key} style={{ width: widthOf(c) }} />
             ))}
             {showActions && <col style={{ width: ACTIONS_W }} />}
           </colgroup>
@@ -1323,57 +1945,97 @@ export default function MasterlistSheetView({
               </Box>
               <Box
                 component="th"
+                title="Click to sort"
+                aria-sort={sortAria('name')}
+                onClick={() => toggleSort('name')}
                 sx={{
                   ...headSx,
                   ...sticky(NO_W, 3),
                   textAlign: 'left',
                   borderRight: `2px solid ${BORDER}`,
+                  cursor: 'pointer',
+                  userSelect: 'none',
+                  '&:hover': { bgcolor: '#EDEDED' },
                 }}
               >
-                Name
+                <Stack direction="row" alignItems="center" spacing={0.5}>
+                  <span>Name</span>
+                  {sort?.key === 'name' && <SortArrow dir={sort.dir} />}
+                </Stack>
               </Box>
-              {visibleColumns.map((c) => (
-                <Box
-                  component="th"
-                  key={c.key}
-                  title="Drag to move column"
-                  {...headerDragProps(c.key)}
-                  sx={{
-                    ...headSx,
-                    textAlign: c.align || 'left',
-                    cursor: dragKey ? 'grabbing' : 'grab',
-                    userSelect: 'none',
-                    opacity: dragKey === c.key ? 0.5 : 1,
-                    '&:hover': { bgcolor: '#EDEDED' },
-                    ...dropIndicator(c.key),
-                  }}
-                >
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
-                    <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {c.label}
-                    </Box>
-                    {filterGroupByKey[c.key] && (
-                      <IconButton
-                        size="small"
-                        draggable={false}
-                        aria-label={`Filter ${c.label}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setColumnFilter({ key: c.key, anchor: e.currentTarget });
-                        }}
-                        sx={{
-                          p: 0.25,
-                          ml: 'auto',
-                          color: filters[c.key]?.length ? BLUE : '#AEAEB2',
-                          '&:hover': { color: BLUE },
-                        }}
-                      >
-                        <Iconify icon="eva:funnel-fill" width={14} />
-                      </IconButton>
-                    )}
-                  </Stack>
-                </Box>
-              ))}
+              {visibleColumns.map((c) => {
+                const sortable = !UNSORTABLE.includes(c.key);
+                return (
+                  <Box
+                    component="th"
+                    key={c.key}
+                    title={sortable ? 'Click to sort · drag to move' : 'Drag to move column'}
+                    aria-sort={sortable ? sortAria(c.key) : undefined}
+                    {...headerDragProps(c.key)}
+                    // A drag that ends on the header doesn't fire a click, so dragging never sorts.
+                    onClick={sortable ? () => toggleSort(c.key) : undefined}
+                    sx={{
+                      ...headSx,
+                      textAlign: c.align || 'left',
+                      cursor: dragKey ? 'grabbing' : 'pointer',
+                      userSelect: 'none',
+                      opacity: dragKey === c.key ? 0.5 : 1,
+                      '&:hover': { bgcolor: '#EDEDED' },
+                      ...dropIndicator(c.key),
+                    }}
+                  >
+                    <Stack
+                      direction="row"
+                      alignItems="center"
+                      spacing={0.5}
+                      // Right-aligned columns keep their name over the numbers.
+                      justifyContent={c.align === 'right' ? 'flex-end' : 'flex-start'}
+                      // Room for the resize handle on the right edge.
+                      sx={{ pr: 0.5 }}
+                    >
+                      <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {c.label}
+                      </Box>
+                      {sort?.key === c.key && <SortArrow dir={sort.dir} />}
+                      {custom.canManage && !c.adminOnly && custom.isClientHidden(c.key) && (
+                        <Tooltip title="Hidden from the client" placement="top">
+                          <Iconify
+                            icon="eva:eye-off-fill"
+                            width={14}
+                            aria-label="Hidden from the client"
+                            sx={{ color: '#AEAEB2', flexShrink: 0 }}
+                          />
+                        </Tooltip>
+                      )}
+                      {filterGroupByKey[c.key] && (
+                        <Tooltip
+                          title={filtersPaused && filters[c.key]?.length ? PAUSED_FILTER_HINT : ''}
+                          placement="top"
+                        >
+                          <IconButton
+                            size="small"
+                            draggable={false}
+                            aria-label={`Filter ${c.label}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setColumnFilter({ key: c.key, anchor: e.currentTarget });
+                            }}
+                            sx={{
+                              p: 0.25,
+                              ml: 'auto',
+                              color: filters[c.key]?.length && !filtersPaused ? BLUE : '#AEAEB2',
+                              '&:hover': { color: BLUE },
+                            }}
+                          >
+                            <Iconify icon="eva:funnel-fill" width={14} />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </Stack>
+                    {resizeHandle(c)}
+                  </Box>
+                );
+              })}
               {showActions && (
                 <Box
                   component="th"
@@ -1386,7 +2048,9 @@ export default function MasterlistSheetView({
 
           <tbody>
             {sections.map((section) => {
-              const isCollapsed = Boolean(section.label) && collapsed.includes(section.key);
+              // A profile search shows its match even inside a minimized group.
+              const isCollapsed =
+                !profileQuery && Boolean(section.label) && collapsed.includes(section.key);
               // Past the drawing limit: later groups (and their headers) appear as you scroll.
               if (!isCollapsed && drawnRows >= renderLimit) return null;
               // Keep numbering stable: collapsed rows still count.
@@ -1478,9 +2142,14 @@ export default function MasterlistSheetView({
                   colSpan={2 + visibleColumns.length + extraCols}
                   sx={{ ...cellSx, textAlign: 'center', color: MUTED, height: 80 }}
                 >
-                  {rows.length
-                    ? 'No creators match your search.'
-                    : 'No creators in this campaign yet.'}
+                  {profileQuery ? (
+                    <ProfileNotFound
+                      query={profileQuery}
+                      onAdd={canEditSheet ? () => setAddOpen(true) : undefined}
+                    />
+                  ) : (
+                    emptyMessage
+                  )}
                 </Box>
               </tr>
             )}
@@ -1516,10 +2185,25 @@ export default function MasterlistSheetView({
         </Box>
       </Box>
 
+      {/* Totals and tier counters, pinned to the bottom of the page */}
+      <SheetSummaryBar
+        summary={{
+          total: summary.total,
+          confirmed: summary.confirmed,
+          credits: summary.credits,
+          creditsTotal: campaign?.campaignCredits ?? null,
+        }}
+        tiers={showTierCounts ? tierCounts : NO_TIERS}
+        activeTiers={filters.tier || []}
+        noTierValue={NOT_SET}
+        onToggleTier={(value) => toggleFilter('tier', value)}
+      />
+
       {notes.enabled && (
         <CreatorNotesDrawer
           campaignId={campaign?.id}
           creator={notesCreator}
+          initialThread={notes.openThread}
           onClose={notes.closeNotes}
         />
       )}
@@ -1532,6 +2216,18 @@ export default function MasterlistSheetView({
           onCreate={extras.createOption}
           onUpdate={extras.updateOption}
           onDelete={extras.deleteOption}
+        />
+      )}
+
+      {custom.canManage && (
+        <ColumnFormPopover
+          anchorEl={columnForm?.anchor ?? null}
+          field={columnForm?.field}
+          onClose={() => setColumnForm(null)}
+          onCreate={custom.createField}
+          onUpdate={custom.updateField}
+          onDelete={custom.archiveField}
+          clientToggle
         />
       )}
 
@@ -1684,6 +2380,7 @@ MasterlistSheetView.propTypes = {
     pitches: PropTypes.array,
     tiers: PropTypes.array,
     sheet: PropTypes.object,
+    fields: PropTypes.object,
     mutate: PropTypes.func,
     canReview: PropTypes.func.isRequired,
     onReview: PropTypes.func.isRequired,

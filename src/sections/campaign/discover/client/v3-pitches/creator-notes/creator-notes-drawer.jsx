@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { useSnackbar } from 'notistack';
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import { m, MotionConfig, AnimatePresence } from 'framer-motion';
 
 import {
@@ -21,6 +21,7 @@ import Iconify from 'src/components/iconify';
 import NoteComposer from './note-composer';
 import { NoteText, NoteAvatar, NOTE_COLORS, formatNoteTime } from './note-parts';
 import {
+  NOTE_THREADS,
   usePostCreatorNote,
   useCreatorNoteThread,
   useSetCreatorNotePinned,
@@ -57,6 +58,67 @@ const getHandle = (user) => {
 };
 
 const MotionStack = m(Stack);
+
+const TABS = [
+  { value: NOTE_THREADS.INTERNAL, label: 'Internal', hint: 'Admins on this campaign only' },
+  {
+    value: NOTE_THREADS.CLIENT,
+    label: 'Client',
+    hint: "The client's team. You can read, not post.",
+  },
+];
+
+/** Admins' switch between the internal thread and the client's thread. */
+function ThreadTabs({ value, counts, onChange }) {
+  return (
+    <Stack
+      direction="row"
+      role="tablist"
+      aria-label="Comment threads"
+      spacing={0.5}
+      sx={{ mt: 2, p: 0.375, borderRadius: 1, bgcolor: NOTE_COLORS.surface }}
+    >
+      {TABS.map((t) => {
+        const selected = value === t.value;
+        const count = counts?.[t.value];
+        return (
+          <Tooltip key={t.value} title={t.hint} arrow enterDelay={400}>
+            <ButtonBase
+              role="tab"
+              aria-selected={selected}
+              onClick={() => onChange(t.value)}
+              sx={{
+                flex: 1,
+                gap: 0.75,
+                py: 0.625,
+                borderRadius: 0.75,
+                fontSize: 13,
+                fontWeight: selected ? 600 : 500,
+                color: selected ? NOTE_COLORS.text : NOTE_COLORS.secondary,
+                bgcolor: selected ? '#FFFFFF' : 'transparent',
+                boxShadow: selected ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                '&.Mui-focusVisible': { outline: `2px solid ${NOTE_COLORS.accent}` },
+              }}
+            >
+              {t.label}
+              {count > 0 && (
+                <Box component="span" sx={{ fontSize: 12, color: NOTE_COLORS.secondary }}>
+                  {count}
+                </Box>
+              )}
+            </ButtonBase>
+          </Tooltip>
+        );
+      })}
+    </Stack>
+  );
+}
+
+ThreadTabs.propTypes = {
+  value: PropTypes.string.isRequired,
+  counts: PropTypes.object,
+  onChange: PropTypes.func.isRequired,
+};
 
 function NoteItem({ note, isMine, onPin }) {
   return (
@@ -127,6 +189,8 @@ export default function CreatorNotesDrawer({
   campaignId,
   creator: creatorProp,
   onClose,
+  // Admins: the tab to open on (NOTE_THREADS.CLIENT when the client's latest comment is unread).
+  initialThread = null,
   // Public approval link (no login): { thread, isLoading, error, refetch, post(text), posting,
   // isMine(note) }. Same drawer, as a plain comment thread: no pinning, following or @mentions.
   external = null,
@@ -138,12 +202,26 @@ export default function CreatorNotesDrawer({
   if (creatorProp) lastCreatorRef.current = creatorProp;
   const creator = lastCreatorRef.current;
   const creatorId = creator?.id;
+
+  // Clients (and link visitors) only have their team's thread; admins switch between two.
+  const isClientViewer = user?.role === 'client';
+  const showTabs = !external && !isClientViewer;
+  // Each time the drawer opens on a creator, start on the tab it was opened for.
+  const openKey = creatorProp ? `${creatorProp.id}:${initialThread ?? ''}` : null;
+  const [tabState, setTabState] = useState({ key: null, tab: NOTE_THREADS.INTERNAL });
+  if (openKey && tabState.key !== openKey) {
+    setTabState({ key: openKey, tab: initialThread ?? NOTE_THREADS.INTERNAL });
+  }
+  const { tab } = tabState;
+  const setTab = (value) => setTabState((prev) => ({ ...prev, tab: value }));
+  const requestedThread = showTabs ? tab : null;
+
   // The logged-in hooks stay idle when the link supplies the thread.
   const ownCampaignId = external ? null : campaignId;
-  const ownThread = useCreatorNoteThread(ownCampaignId, creatorId);
+  const ownThread = useCreatorNoteThread(ownCampaignId, creatorId, requestedThread);
   const postNote = usePostCreatorNote(ownCampaignId, creatorId);
   const setPinned = useSetCreatorNotePinned(ownCampaignId, creatorId);
-  const setFollowing = useSetCreatorNotesFollowing(ownCampaignId, creatorId);
+  const setFollowing = useSetCreatorNotesFollowing(ownCampaignId, creatorId, requestedThread);
   const { thread, isLoading, error, refetch } = external ?? ownThread;
   const scrollRef = useRef(null);
 
@@ -152,12 +230,18 @@ export default function CreatorNotesDrawer({
   const participants = external ? [] : (thread?.participants ?? []);
   const following = thread?.following ?? true;
   const isMine = (note) => (external ? external.isMine(note) : note.author?.id === user?.id);
+  // Admins read the client thread but can't post, pin or unpin there.
+  const isClientThread = !showTabs || tab === NOTE_THREADS.CLIENT;
+  const canPost =
+    Boolean(external) || (thread?.canPost ?? (!showTabs || tab === NOTE_THREADS.INTERNAL));
+  // One key per creator and tab: switching tabs jumps, doesn't animate every note in.
+  const threadKey = `${creatorId}:${requestedThread ?? 'own'}`;
 
-  // Whatever was there when this creator's thread first loaded does not animate.
-  const loadedRef = useRef({ creatorId: null, noteIds: new Set(), pinnedId: null });
-  if (thread && loadedRef.current.creatorId !== creatorId) {
+  // Whatever was there when this thread first loaded does not animate.
+  const loadedRef = useRef({ threadKey: null, noteIds: new Set(), pinnedId: null });
+  if (thread && loadedRef.current.threadKey !== threadKey) {
     loadedRef.current = {
-      creatorId,
+      threadKey,
       noteIds: new Set([...notes, pinned].filter(Boolean).map((n) => n.id)),
       pinnedId: pinned?.id ?? null,
     };
@@ -169,10 +253,10 @@ export default function CreatorNotesDrawer({
     const el = scrollRef.current;
     if (!el || !thread) return;
     // Jump on open, glide when a note arrives.
-    const firstForCreator = scrolledForRef.current !== creatorId;
-    scrolledForRef.current = creatorId;
-    el.scrollTo({ top: el.scrollHeight, behavior: firstForCreator ? 'auto' : 'smooth' });
-  }, [notes.length, creatorId, thread]);
+    const firstForThread = scrolledForRef.current !== threadKey;
+    scrolledForRef.current = threadKey;
+    el.scrollTo({ top: el.scrollHeight, behavior: firstForThread ? 'auto' : 'smooth' });
+  }, [notes.length, threadKey, thread]);
 
   const fail = (message) => enqueueSnackbar(message, { variant: 'error' });
 
@@ -197,6 +281,34 @@ export default function CreatorNotesDrawer({
     setFollowing.mutate(!following, {
       onError: () => fail('Could not update notifications for this thread.'),
     });
+
+  const renderEmptyText = () => {
+    if (showTabs && tab === NOTE_THREADS.CLIENT) {
+      return (
+        <>
+          The client&apos;s team hasn&apos;t commented on {creator?.name} yet.
+          <br />
+          Their comments show here. You can read them but not reply.
+        </>
+      );
+    }
+    if (showTabs) {
+      return (
+        <>
+          No internal notes on {creator?.name} yet.
+          <br />
+          Only admins on this campaign can see these.
+        </>
+      );
+    }
+    return (
+      <>
+        No comments on {creator?.name} yet.
+        <br />
+        Anything you write is shared with your team. Cult Creative can read it too.
+      </>
+    );
+  };
 
   const renderBody = () => {
     if (isLoading) {
@@ -228,19 +340,7 @@ export default function CreatorNotesDrawer({
             color: NOTE_COLORS.secondary,
           }}
         >
-          {external ? (
-            <>
-              No comments on {creator?.name} yet.
-              <br />
-              Anything you write here is shared with the Cult Creative team.
-            </>
-          ) : (
-            <>
-              No notes on {creator?.name} yet.
-              <br />
-              Anything you write is visible to admins on this campaign only.
-            </>
-          )}
+          {renderEmptyText()}
         </Typography>
       );
     }
@@ -261,7 +361,7 @@ export default function CreatorNotesDrawer({
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography sx={labelSx}>Sidenote · Pinned</Typography>
-              {!external && (
+              {!external && canPost && (
                 <ButtonBase
                   disableRipple
                   onClick={() => handlePin(pinned, false)}
@@ -302,7 +402,7 @@ export default function CreatorNotesDrawer({
             <NoteItem
               note={note}
               isMine={isMine(note)}
-              onPin={external ? null : (n) => handlePin(n, true)}
+              onPin={external || !canPost ? null : (n) => handlePin(n, true)}
             />
           </Box>
         ))}
@@ -330,7 +430,7 @@ export default function CreatorNotesDrawer({
         <Stack direction="row" alignItems="flex-start" spacing={1.5}>
           <NoteAvatar user={creator} size={40} sx={{ color: '#A0A0A6', bgcolor: '#EDEDEF' }} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography sx={labelSx}>{external ? 'Comments' : 'Admin notes'}</Typography>
+            <Typography sx={labelSx}>{showTabs ? 'Notes' : 'Team comments'}</Typography>
             <Typography noWrap sx={{ mt: 0.25, fontSize: 18, color: NOTE_COLORS.text }}>
               {creator?.name}
             </Typography>
@@ -365,11 +465,14 @@ export default function CreatorNotesDrawer({
               ))}
             </Stack>
             <Typography sx={{ flex: 1, fontSize: 12.5, color: NOTE_COLORS.secondary }}>
-              {participants.length} campaign {participants.length === 1 ? 'admin' : 'admins'} in
-              this thread
+              {participants.length} {isClientThread ? 'client' : 'campaign'}{' '}
+              {isClientThread ? 'PIC' : 'admin'}
+              {participants.length === 1 ? '' : 's'} in this thread
             </Typography>
             <Tooltip
-              title={following ? 'You get notified about new notes' : 'Only @mentions notify you'}
+              title={
+                following ? 'You get notified about new comments' : 'Only @mentions notify you'
+              }
               arrow
             >
               <ButtonBase
@@ -391,6 +494,8 @@ export default function CreatorNotesDrawer({
             </Tooltip>
           </Stack>
         )}
+
+        {showTabs && <ThreadTabs value={tab} counts={thread?.counts} onChange={setTab} />}
       </Box>
 
       <MotionConfig reducedMotion="user">
@@ -404,17 +509,36 @@ export default function CreatorNotesDrawer({
         </Stack>
       </MotionConfig>
 
-      <NoteComposer
-        key={creatorId}
-        participants={participants}
-        posting={external ? Boolean(external.posting) : postNote.isPending}
-        onSubmit={handlePost}
-        {...(external && {
-          placeholder: 'Add a comment for the Cult Creative team.',
-          allowPin: false,
-          footnote: external.footnote,
-        })}
-      />
+      {canPost ? (
+        <NoteComposer
+          key={creatorId}
+          participants={participants}
+          posting={external ? Boolean(external.posting) : postNote.isPending}
+          onSubmit={handlePost}
+          {...(isClientViewer && {
+            placeholder: 'Add a comment for your team. Type @ to mention.',
+            footnote: 'Cult Creative can read this. Creators never see it.',
+          })}
+          {...(external && {
+            placeholder: 'Add a comment for your team.',
+            allowPin: false,
+            footnote: external.footnote,
+          })}
+        />
+      ) : (
+        <Box
+          sx={{
+            px: 3,
+            py: 2,
+            borderTop: `1px solid ${NOTE_COLORS.border}`,
+            fontSize: 13,
+            color: NOTE_COLORS.secondary,
+            textAlign: 'center',
+          }}
+        >
+          Only the client&apos;s team can post here. Use Internal for notes to other admins.
+        </Box>
+      )}
     </Drawer>
   );
 }
@@ -424,6 +548,7 @@ CreatorNotesDrawer.propTypes = {
   /** Null closes the drawer. */
   creator: PropTypes.object,
   onClose: PropTypes.func.isRequired,
+  initialThread: PropTypes.oneOf([NOTE_THREADS.INTERNAL, NOTE_THREADS.CLIENT]),
   external: PropTypes.shape({
     thread: PropTypes.object,
     isLoading: PropTypes.bool,
