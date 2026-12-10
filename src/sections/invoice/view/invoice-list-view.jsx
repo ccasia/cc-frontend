@@ -33,6 +33,9 @@ import {
   sumReceipts,
   formatReceiptAmount,
   useGetReimbursements,
+  RECEIPT_TRACKER_STATUS,
+  getReceiptWaitingSince,
+  getReceiptTrackerStatus,
 } from 'src/hooks/use-get-reimbursements';
 
 import { formatCurrencyAmount } from 'src/utils/currency';
@@ -63,6 +66,11 @@ import ReceiptReviewDrawer from 'src/sections/campaign/reimbursement/receipt-rev
 
 import NewInvoiceModal from '../new-invoice-modal';
 import InvoiceTableFiltersResult from '../invoice-table-filters-result';
+import InvoiceReceiptsPanel, {
+  ROW_BUTTON_SX,
+  ReceiptStatusLine,
+  ROW_PRIMARY_BUTTON_SX,
+} from '../invoice-receipts-panel';
 
 // ----------------------------------------------------------------------
 
@@ -123,7 +131,8 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
   } = useGetInvoicesByCampId(campId, {
     page: table.page + 1, // API uses 1-based pagination
     limit: table.rowsPerPage,
-    status: filters.status !== 'all' ? filters.status : undefined,
+    // "receipts" is a view of this page, not an invoice status
+    status: filters.status !== 'all' && filters.status !== 'receipts' ? filters.status : undefined,
     currency: filters.currency || undefined,
     search: filters.name || undefined,
     startDate: filters.startDate ? filters.startDate.toISOString() : undefined,
@@ -136,12 +145,22 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
   // Read from the live list so the drawer updates after each approve/reject
   const reviewRound = reimbursementRounds.find((round) => round.agreementId === reviewAgreementId) || null;
 
-  // Every round with receipts, keyed by its invoice(s) — the fee invoice and, for late receipts,
-  // the receipts-only child — so each of those rows can open the drawer (read-only once billed)
+  // Every round an admin has asked receipts for — the "Receipts" filter lists these
+  const requiredRounds = useMemo(
+    () => reimbursementRounds.filter((round) => round.required),
+    [reimbursementRounds]
+  );
+  const receiptsToReview = requiredRounds.filter(
+    (round) => getReceiptTrackerStatus(round) === 'REVIEW'
+  ).length;
+
+  // Every round with receipts (or receipts required), keyed by its invoice(s) — the fee invoice
+  // and, for late receipts, the receipts-only child — so each row can show where the receipts
+  // are and open the drawer (read-only once billed)
   const roundByInvoiceId = useMemo(() => {
     const map = new Map();
     reimbursementRounds
-      .filter((round) => round.receipts.length > 0)
+      .filter((round) => round.required || round.receipts.length > 0)
       .forEach((round) => {
         if (round.invoice) map.set(round.invoice.id, round);
         if (round.reimbursementInvoice) map.set(round.reimbursementInvoice.id, round);
@@ -149,14 +168,22 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
     return map;
   }, [reimbursementRounds]);
 
-  // Creators whose invoice is held until their submitted receipts are approved — no invoice row
-  // exists yet, so they get an "On hold" row of their own
+  // Creators whose invoice is held until their receipts are approved — submitted or not. No
+  // invoice row exists yet, so they get an "On hold" row of their own. Waiting on us first,
+  // then the longest wait.
   const heldRounds = useMemo(
     () =>
-      reimbursementRounds.filter(
-        (round) => round.required && !round.billed && !round.invoice && round.submittedAt
-      ),
-    [reimbursementRounds]
+      requiredRounds
+        .filter((round) => !round.billed && !round.invoice)
+        .map((round) => ({ round, status: getReceiptTrackerStatus(round) }))
+        .sort(
+          (a, b) =>
+            RECEIPT_TRACKER_STATUS[a.status].order - RECEIPT_TRACKER_STATUS[b.status].order ||
+            (getReceiptWaitingSince(a.round, a.status)?.getTime() ?? Infinity) -
+              (getReceiptWaitingSince(b.round, b.status)?.getTime() ?? Infinity)
+        )
+        .map(({ round }) => round),
+    [requiredRounds]
   );
 
   const hasPending = (round) => round?.receipts.some((receipt) => receipt.status === 'PENDING_REVIEW');
@@ -228,6 +255,9 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
   // "On hold" rows render above the invoices on the first page of "All"
   const showHeldRows = Boolean(campId) && filters.status === 'all' && heldRounds.length > 0;
 
+  // The "Receipts" filter swaps the invoice table for the receipts list
+  const isReceiptsView = Boolean(campId) && filters.status === 'receipts';
+
   const dataInPage = dataFiltered?.slice(
     table.page * table.rowsPerPage,
     table.page * table.rowsPerPage + table.rowsPerPage
@@ -238,7 +268,7 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
   const canReset =
     !!filters.name ||
     !!filters.service.length ||
-    filters.status !== 'all' ||
+    (filters.status !== 'all' && filters.status !== 'receipts') ||
     (!!filters.startDate && !!filters.endDate);
 
   const notFound = !dataFiltered.length && !showHeldRows;
@@ -677,6 +707,53 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                 {`${tab.label} (${tab.count})`}
               </Button>
             ))}
+            {/* Receipts: only on campaigns where some creator has to send receipts */}
+            {campId && requiredRounds.length > 0 && (
+              <Button
+                fullWidth={!smUp}
+                onClick={() => handleFilters('status', 'receipts')}
+                sx={{
+                  px: 1.25,
+                  py: 1.5,
+                  height: '38px',
+                  minWidth: 'auto',
+                  gap: 0.75,
+                  border: '1px solid #e7e7e7',
+                  borderBottom: '3px solid #e7e7e7',
+                  borderRadius: 1,
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  textTransform: 'none',
+                  whiteSpace: 'nowrap',
+                  ...(isReceiptsView
+                    ? { color: '#203ff5', bgcolor: 'rgba(32, 63, 245, 0.04)' }
+                    : { color: '#637381', bgcolor: 'transparent' }),
+                  '&:hover': {
+                    bgcolor: isReceiptsView ? 'rgba(32, 63, 245, 0.04)' : 'transparent',
+                  },
+                }}
+              >
+                {`Receipts (${requiredRounds.length})`}
+                {receiptsToReview > 0 && (
+                  <Tooltip title={`${receiptsToReview} waiting for review`}>
+                    <Box
+                      component="span"
+                      sx={{
+                        px: 0.75,
+                        borderRadius: 99,
+                        bgcolor: COLORS.pending,
+                        color: '#221f20',
+                        fontSize: '0.7rem',
+                        fontWeight: 700,
+                        lineHeight: '17px',
+                      }}
+                    >
+                      {receiptsToReview}
+                    </Box>
+                  </Tooltip>
+                )}
+              </Button>
+            )}
             <Button
               onClick={handleToggleSort}
               endIcon={
@@ -826,8 +903,19 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
           />
         )}
 
+        {isReceiptsView && (
+          <Scrollbar>
+            <InvoiceReceiptsPanel
+              rounds={requiredRounds}
+              search={filters.name}
+              onOpenReceipts={setReviewAgreementId}
+            />
+          </Scrollbar>
+        )}
+
         <Box
           sx={{
+            display: isReceiptsView ? 'none' : 'block',
             mb: 3,
             ml: 0,
             mr: 0,
@@ -1022,12 +1110,20 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                             <TableCell sx={{ width: 120, color: 'text.disabled' }}>—</TableCell>
                             <TableCell sx={{ width: 120, color: 'text.disabled' }}>—</TableCell>
                             <TableCell sx={{ width: 100 }}>
-                              <Typography variant="body2">
-                                {formatReceiptAmount(claimed, round.currency)}
-                              </Typography>
-                              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                                Reimbursement
-                              </Typography>
+                              {claimed > 0 ? (
+                                <>
+                                  <Typography variant="body2">
+                                    {formatReceiptAmount(claimed, round.currency)}
+                                  </Typography>
+                                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                                    Reimbursement
+                                  </Typography>
+                                </>
+                              ) : (
+                                <Typography variant="body2" sx={{ color: 'text.disabled' }}>
+                                  —
+                                </Typography>
+                              )}
                             </TableCell>
                             <TableCell sx={{ width: 100 }}>
                               <Typography
@@ -1050,36 +1146,18 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                               >
                                 On hold
                               </Typography>
+                              {/* Why it's held */}
+                              <ReceiptStatusLine round={round} />
                             </TableCell>
                             <TableCell sx={{ width: 240, py: 2, px: 2 }}>
-                              <Button
-                                onClick={() => setReviewAgreementId(round.agreementId)}
-                                sx={{
-                                  textTransform: 'none',
-                                  fontWeight: 700,
-                                  px: 1.5,
-                                  fontSize: '0.85rem',
-                                  height: '32px',
-                                  minWidth: '65px',
-                                  borderRadius: 0.8,
-                                  ...(hasPending(round)
-                                    ? {
-                                        bgcolor: COLORS.brand,
-                                        color: COLORS.white,
-                                        border: `1px solid ${COLORS.brand}`,
-                                        borderBottom: `3px solid ${COLORS.brandDark}`,
-                                        '&:hover': { bgcolor: COLORS.brandDark },
-                                      }
-                                    : {
-                                        bgcolor: 'white',
-                                        color: '#221f20',
-                                        border: '1px solid #e0e0e0',
-                                        borderBottom: '3px solid #e0e0e0',
-                                      }),
-                                }}
-                              >
-                                {hasPending(round) ? 'Review' : 'Receipts'}
-                              </Button>
+                              {round.receipts.length > 0 && (
+                                <Button
+                                  onClick={() => setReviewAgreementId(round.agreementId)}
+                                  sx={hasPending(round) ? ROW_PRIMARY_BUTTON_SX : ROW_BUTTON_SX}
+                                >
+                                  {hasPending(round) ? 'Review' : 'Receipts'}
+                                </Button>
+                              )}
                             </TableCell>
                           </TableRow>
                         );
@@ -1095,6 +1173,12 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                       // This invoice's round receipts; needsReview = some still waiting (late receipts)
                       const receiptRound = roundByInvoiceId.get(row.id);
                       const needsReview = !receiptRound?.billed && hasPending(receiptRound);
+                      // Receipts still in motion on an invoiced round (late receipts): say where
+                      const receiptStatus = receiptRound?.required
+                        ? getReceiptTrackerStatus(receiptRound)
+                        : null;
+                      const showReceiptLine =
+                        receiptStatus && RECEIPT_TRACKER_STATUS[receiptStatus].owner !== null;
 
                       const reimbursementLines = Array.isArray(row.reimbursements) ? row.reimbursements : [];
                       const reimbursementAmount = sumReceipts(reimbursementLines);
@@ -1228,6 +1312,7 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                             >
                               {row.status || 'pending'}
                             </Typography>
+                            {showReceiptLine && <ReceiptStatusLine round={receiptRound} />}
                           </TableCell>
 
                           <TableCell
@@ -1243,32 +1328,10 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                           >
                             <Stack direction="row" spacing={1} alignItems="center">
                               {/* Review (blue) when receipts are waiting, otherwise Receipts to look back */}
-                              {receiptRound && (
+                              {receiptRound?.receipts.length > 0 && (
                                 <Button
                                   onClick={() => setReviewAgreementId(receiptRound.agreementId)}
-                                  sx={{
-                                    textTransform: 'none',
-                                    fontWeight: 700,
-                                    px: 1.5,
-                                    fontSize: '0.85rem',
-                                    height: '32px',
-                                    minWidth: '65px',
-                                    borderRadius: 0.8,
-                                    ...(needsReview
-                                      ? {
-                                          bgcolor: COLORS.brand,
-                                          color: COLORS.white,
-                                          border: `1px solid ${COLORS.brand}`,
-                                          borderBottom: `3px solid ${COLORS.brandDark}`,
-                                          '&:hover': { bgcolor: COLORS.brandDark },
-                                        }
-                                      : {
-                                          bgcolor: 'white',
-                                          color: '#221f20',
-                                          border: '1px solid #e0e0e0',
-                                          borderBottom: '3px solid #e0e0e0',
-                                        }),
-                                  }}
+                                  sx={needsReview ? ROW_PRIMARY_BUTTON_SX : ROW_BUTTON_SX}
                                 >
                                   {needsReview ? 'Review' : 'Receipts'}
                                 </Button>
@@ -1377,6 +1440,7 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
         </Box>
 
         <TablePaginationCustom
+          sx={{ display: isReceiptsView ? 'none' : undefined }}
           count={pagination?.total || dataFiltered.length}
           page={table.page}
           rowsPerPage={table.rowsPerPage}

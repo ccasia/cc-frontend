@@ -23,14 +23,16 @@ import { paths } from 'src/routes/paths';
 import useGetCreditTiers from 'src/hooks/use-get-credit-tiers';
 import useCheckPermission from 'src/hooks/use-check-permission';
 
+import { useAuthContext } from 'src/auth/hooks';
+
 import Iconify from 'src/components/iconify';
 import CustomBreadcrumbs from 'src/components/custom-breadcrumbs';
 import EmptyContent from 'src/components/empty-content/empty-content';
 
 import CreditTierEdit from '../credit-tier-edit';
 import CreditTierCreate from '../credit-tier-create';
+import FollowerSyncButton from '../follower-sync-button';
 import CreditTierTableRow from '../credit-tier-table-row';
-
 
 // ----------------------------------------------------------------------
 
@@ -120,6 +122,10 @@ const CreditTierView = () => {
   const [sortColumn, setSortColumn] = useState('minFollowers');
   const [sortDirection, setSortDirection] = useState('asc');
   const isAllow = useCheckPermission(['credit:create']);
+  const { user } = useAuthContext();
+  // Same rule the sync endpoint enforces
+  const isSuperadmin =
+    user?.role === 'superadmin' || ['god', 'advanced'].includes(user?.admin?.mode);
 
   const [tableData, setTableData] = useState([]);
 
@@ -222,32 +228,35 @@ const CreditTierView = () => {
           { name: 'Lists' },
         ]}
         action={
-          <Button
-            onClick={() => setOpenCreate(true)}
-            startIcon={<Iconify icon="mingcute:add-fill" width={16} />}
-            disabled={!isAllow}
-            sx={{
-              bgcolor: '#FFFFFF',
-              border: '1.5px solid #e7e7e7',
-              borderBottom: '3px solid #e7e7e7',
-              borderRadius: 1.15,
-              color: '#1340FF',
-              height: 44,
-              px: 2.5,
-              fontWeight: 600,
-              fontSize: '0.85rem',
-              textTransform: 'none',
-              whiteSpace: 'nowrap',
-              '&:hover': {
-                bgcolor: 'rgba(19, 64, 255, 0.08)',
-                border: '1.5px solid #1340FF',
-                borderBottom: '3px solid #1340FF',
+          <Stack direction="row" alignItems="center" spacing={1.5}>
+            {isSuperadmin && <FollowerSyncButton />}
+            <Button
+              onClick={() => setOpenCreate(true)}
+              startIcon={<Iconify icon="mingcute:add-fill" width={16} />}
+              disabled={!isAllow}
+              sx={{
+                bgcolor: '#FFFFFF',
+                border: '1.5px solid #e7e7e7',
+                borderBottom: '3px solid #e7e7e7',
+                borderRadius: 1.15,
                 color: '#1340FF',
-              },
-            }}
-          >
-            Create new Credit Tier
-          </Button>
+                height: 44,
+                px: 2.5,
+                fontWeight: 600,
+                fontSize: '0.85rem',
+                textTransform: 'none',
+                whiteSpace: 'nowrap',
+                '&:hover': {
+                  bgcolor: 'rgba(19, 64, 255, 0.08)',
+                  border: '1.5px solid #1340FF',
+                  borderBottom: '3px solid #1340FF',
+                  color: '#1340FF',
+                },
+              }}
+            >
+              Create new Credit Tier
+            </Button>
+          </Stack>
         }
         sx={{
           mb: 2,

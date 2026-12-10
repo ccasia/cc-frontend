@@ -58,11 +58,11 @@ import {
 } from 'src/sections/campaign/discover/admin/store/use-spreadsheet';
 
 import CampaignFAQ from '../campaign-faq';
-import { useTabs, setCurrentTab } from '../store/use-tabs';
 import CampaignOverview from '../campaign-overview';
 import CampaignAnalysis from '../campaign-analytics';
 import CampaignTabs from '../components/campaign-tabs';
 import CampaignAgreements from '../campaign-agreements';
+import { useTabs, setCurrentTab } from '../store/use-tabs';
 import CampaignDetailBrand from '../campaign-detail-brand';
 import CampaignHeader from '../components/campaign-header';
 import CampaignInvoicesList from '../campaign-invoices-list';
@@ -70,13 +70,13 @@ import CampaignOverviewClient from '../campaign-overview-client';
 import CampaignDraftSubmissions from '../campaign-draft-submission';
 import CampaignCreatorDeliverables from '../campaign-creator-deliverables';
 import CampaignDetailContentClient from '../campaign-detail-content-client';
+import MasterlistSheetView from '../masterlist-sheet/masterlist-sheet-view';
 import CampaignCreatorSubmissionsV4 from '../campaign-creator-submissions-v4';
 import InitialActivateCampaignDialog from '../initial-activate-campaign-dialog';
 import ClientCampaignHeader from '../../client/overview/client-campaign-header';
 import ClientCampaignOverview from '../../client/overview/client-campaign-overview';
 import CampaignCreatorMasterListClient from '../campaign-creator-master-list-client';
 import CampaignCreatorDeliverablesClient from '../campaign-creator-deliverables-client';
-import CampaignV3PitchesWrapper from '../../client/v3-pitches/campaign-v3-pitches-wrapper';
 import CampaignCreatorSubmissions from '../creator-submissions/CampaignCreatorSubmissions';
 
 // Ensure campaignTabs exists and is loaded from localStorage
@@ -260,11 +260,22 @@ const CampaignDetailView = ({
       case 'campaign-content':
         return <CampaignDetailContentClient campaign={campaign} />;
       case 'creator-master-list':
+        // Public read-only approval pages and the demo keep the old list; signed-in
+        // users get the sheet.
+        if (publicReadonly || isDemo) {
+          return (
+            <CampaignCreatorMasterListClient
+              campaign={campaign}
+              campaignMutate={campaignMutate}
+              fallbackApprovalEntries={publicApprovalEntries}
+            />
+          );
+        }
         return (
-          <CampaignCreatorMasterListClient
+          <MasterlistSheetView
             campaign={campaign}
             campaignMutate={campaignMutate}
-            fallbackApprovalEntries={publicApprovalEntries}
+            isDisabled={isDisabled}
           />
         );
       case 'agreement':
@@ -299,10 +310,13 @@ const CampaignDetailView = ({
           <CampaignDetailBrand brand={campaign?.brand ?? campaign?.company} campaign={campaign} />
         );
       case 'pitch':
+      case 'masterlist-sheet': // old separate tab, may still be persisted
         return (
-          <CampaignV3PitchesWrapper
+          <MasterlistSheetView
             campaign={campaign}
             campaignMutate={campaignMutate}
+            // The sheet itself keeps admin-only edits (outreach, Angle/Recipe) away from clients;
+            // clients still approve / reject from the creator popup.
             isDisabled={isDisabled}
           />
         );
