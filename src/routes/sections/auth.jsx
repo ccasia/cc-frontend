@@ -1,9 +1,10 @@
 /* eslint-disable jsx-a11y/aria-role */
 import { lazy, Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, Navigate } from 'react-router-dom';
+
+import { paths } from 'src/routes/paths';
 
 import { GuestGuard } from 'src/auth/guard';
-import CompactLayout from 'src/layouts/compact';
 import AuthModernLayout from 'src/layouts/auth/creator';
 
 import { SplashScreen } from 'src/components/loading-screen';
@@ -11,12 +12,9 @@ import { SplashScreen } from 'src/components/loading-screen';
 // ----------------------------------------------------------------------
 
 // JWT
-const JwtLoginPage = lazy(() => import('src/pages/auth/jwt/login'));
 const AdminForm = lazy(() => import('src/pages/auth/jwt/adminForm'));
 const ClientSetupPassword = lazy(() => import('src/pages/auth/client-setup-password'));
 // ----------------------------------------------------------------------
-
-const VerifyClassicPage = lazy(() => import('src/pages/auth-demo/classic/verify'));
 
 const NewPasswordClassicPage = lazy(() => import('src/pages/auth-demo/classic/new-password'));
 
@@ -27,47 +25,9 @@ const NewRegisterPage = lazy(() => import('src/pages/auth-demo/new-register'));
 const ClientRegisterPage = lazy(() => import('src/pages/auth-demo/client-register'));
 const ForgotPasswordClassicPage = lazy(() => import('src/pages/auth-demo/forget-password'));
 
-const authAdmin = {
-  path: 'jwt',
-  element: (
-    <Suspense fallback={<SplashScreen />}>
-      <Outlet />
-    </Suspense>
-  ),
-  children: [
-    {
-      path: 'admin',
-      element: (
-        <Suspense fallback={<SplashScreen />}>
-          <Outlet />
-        </Suspense>
-      ),
-      children: [
-        {
-          path: 'login',
-          element: (
-            <GuestGuard>
-              <AuthModernLayout>
-                <JwtLoginPage />
-              </AuthModernLayout>
-            </GuestGuard>
-          ),
-        },
-        {
-          element: (
-            <CompactLayout>
-              <Outlet />
-            </CompactLayout>
-          ),
-          children: [
-            { path: 'forgot-password', element: <ForgotPasswordClassicPage /> },
-            { path: 'new-password', element: <NewPasswordClassicPage /> },
-            { path: 'verify', element: <VerifyClassicPage /> },
-          ],
-        },
-      ],
-    },
-  ],
+const authAdminRedirect = {
+  path: 'jwt/admin/*',
+  element: <Navigate to={paths.auth.jwt.login} replace />,
 };
 
 const authCreator = {
@@ -173,6 +133,6 @@ const authClient = {
 export const authRoutes = [
   {
     path: 'auth',
-    children: [authAdmin, authCreator, authClient],
+    children: [authAdminRedirect, authCreator, authClient],
   },
 ];

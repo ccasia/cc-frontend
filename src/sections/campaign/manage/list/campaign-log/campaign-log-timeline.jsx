@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
 import { VariableSizeList } from 'react-window';
-import { useRef, useMemo, useEffect, useCallback } from 'react';
+import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
 import Typography from '@mui/material/Typography';
 
@@ -12,9 +12,8 @@ import CampaignLogTimelineItem from './campaign-log-timeline-item';
 // ---------------------------------------------------------------------------
 
 const HEADER_HEIGHT = 36;
-const ITEM_HEIGHT = 72; // 64px card + 8px gap
+const ITEM_HEIGHT = 54; // 48px card + 6px gap
 const BOTTOM_SPACER = 24;
-const CONTAINER_HEIGHT_VH = 70; // matches DialogContent height
 
 // ---------------------------------------------------------------------------
 // Date header component
@@ -44,7 +43,7 @@ DateHeader.propTypes = { label: PropTypes.string.isRequired };
 
 // ---------------------------------------------------------------------------
 
-export default function CampaignLogTimeline({ logs, photoMap, selectedLogId, onSelectLog }) {
+export default function CampaignLogTimeline({ logs, photoMap, selectedLogId, onSelectLog, onScroll }) {
   const groups = useMemo(() => groupLogsByDate(logs), [logs]);
 
   // Flatten groups into a renderable list: [{type:'header', label}, {type:'item', entry}]
@@ -75,17 +74,35 @@ export default function CampaignLogTimeline({ logs, photoMap, selectedLogId, onS
     listRef.current?.resetAfterIndex(0);
   }, [flatItems]);
 
-  // Calculate container height in pixels (fallback for SSR)
-  const containerHeight =
-    typeof window !== 'undefined'
-      ? window.innerHeight * (CONTAINER_HEIGHT_VH / 100)
-      : 600;
+  // The list fills its panel, so it grows when the header above it shrinks
+  const wrapRef = useRef(null);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return undefined;
+    const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Bring the selected log into view (e.g. picked from the detail Timeline); no-op if it's visible
+  const selectedIndex = useMemo(
+    () => flatItems.findIndex((item) => item.entry?.id === selectedLogId),
+    [flatItems, selectedLogId]
+  );
+  const isReady = height > 0;
+  useEffect(() => {
+    if (isReady && selectedIndex > -1) listRef.current?.scrollToItem(selectedIndex, 'smart');
+  }, [selectedIndex, isReady]);
 
   return (
+    <div ref={wrapRef} style={{ height: '100%' }}>
+      {isReady && (
     <VariableSizeList
       ref={listRef}
-      height={containerHeight}
+      height={height}
       width="100%"
+      onScroll={onScroll}
       itemCount={flatItems.length}
       itemSize={getItemSize}
       overscanCount={10}
@@ -107,6 +124,8 @@ export default function CampaignLogTimeline({ logs, photoMap, selectedLogId, onS
         );
       }}
     </VariableSizeList>
+      )}
+    </div>
   );
 }
 
@@ -115,4 +134,5 @@ CampaignLogTimeline.propTypes = {
   photoMap: PropTypes.instanceOf(Map),
   selectedLogId: PropTypes.string,
   onSelectLog: PropTypes.func,
+  onScroll: PropTypes.func,
 };

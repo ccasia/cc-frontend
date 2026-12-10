@@ -14,7 +14,6 @@ export const paths = {
   auth: {
     jwt: {
       login: `${ROOTS.AUTH}/jwt/login`,
-      adminLogin: `${ROOTS.AUTH}/jwt/admin/login`,
       register: `${ROOTS.AUTH}/jwt/register`,
       clientRegister: `${ROOTS.AUTH}/jwt/client/register`,
       setupPassword: `${ROOTS.AUTH}/jwt/client/setup-password`,
@@ -169,6 +168,9 @@ export const paths = {
     },
     reportAi: {
       root: `${ROOTS.DASHBOARD}/report-ai`,
+    },
+    insightOcr: {
+      root: `${ROOTS.DASHBOARD}/insight-ocr`,
     },
     bd: {
       root: `${ROOTS.DASHBOARD}/bd`,

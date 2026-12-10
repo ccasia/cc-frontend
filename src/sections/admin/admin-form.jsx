@@ -17,6 +17,8 @@ import {
   InputAdornment,
 } from '@mui/material';
 
+import { paths } from 'src/routes/paths';
+
 import { useBoolean } from 'src/hooks/use-boolean';
 
 import { fData } from 'src/utils/format-number';
@@ -32,7 +34,7 @@ import { RHFTextField, RHFAutocomplete, RHFUploadAvatar } from 'src/components/h
 
 const AdminForm = () => {
   const [errorMsg, setErrorMsg] = useState('');
-  const { user } = useAdminContext();
+  const { user, inviteToken } = useAdminContext();
   const navigate = useNavigate();
 
   const AdminSchema = Yup.object().shape({
@@ -91,9 +93,9 @@ const AdminForm = () => {
           ...data,
           phoneNumber: toE164(isoFromCountryLabel(data.country), data.phoneNumber),
         },
-        userId: user.id,
+        inviteToken,
       });
-      navigate('/auth/jwt/admin/login');
+      navigate(paths.auth.jwt.login, { replace: true });
       enqueueSnackbar('You are now verified to use the system!', {
         variant: 'success',
       });
