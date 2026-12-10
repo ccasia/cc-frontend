@@ -8,6 +8,11 @@ export const canUseCreatorNotes = (user, campaign) =>
   ['god', 'advanced'].includes(user?.admin?.mode) ||
   (user?.role === 'admin' && (campaign?.campaignAdmin || []).some((a) => a.adminId === user?.id));
 
+// Admins who run the campaign: they add custom columns and pick what the client sees. Same
+// people as creator notes, minus clients (the server checks the same rule).
+export const canManageColumns = (user, campaign) =>
+  user?.role !== 'client' && canUseCreatorNotes(user, campaign);
+
 export const STATUS_META = {
   PENDING_REVIEW: { label: 'Pending review', color: '#FFC702' },
   MAYBE: { label: 'Maybe', color: '#FFC702' },
@@ -72,6 +77,9 @@ export const COLUMNS = [
 ];
 
 export const DEFAULT_HIDDEN = ['email', 'phone'];
+
+// Built-in columns that can't be sorted by clicking their header.
+export const UNSORTABLE = ['comments'];
 
 // Columns whose options admins define per campaign (Angle, Recipe).
 export const SHEET_COLUMNS = COLUMNS.filter((c) => c.sheetColumn);

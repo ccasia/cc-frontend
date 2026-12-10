@@ -6,6 +6,7 @@ import useGetActiveCreditTiers from 'src/hooks/use-get-active-credit-tiers';
 import { storedProfileLink } from 'src/utils/platform-metric';
 import { createSocialProfileUrl, extractUsernameFromProfileLink } from 'src/utils/media-kit-utils';
 
+import { creatorHandles } from './profile-search';
 import { STATUS_META, STATUS_GROUPS, UNKNOWN_STATUS, VISIBLE_STATUSES } from './config';
 import {
   resolveRowTier,
@@ -109,6 +110,8 @@ function toRow(pitch, campaign, tiers) {
       null,
     platform,
     username,
+    // Every handle the creator goes by, so a pasted profile link finds them on any platform.
+    handles: creatorHandles(pitch, username),
     profileUrl: createSocialProfileUrl(username, platform) || profileLink || null,
     followers: metrics.followerCount,
     engagementRate: metrics.engagementRate,
@@ -152,5 +155,5 @@ export default function useMasterlistRows(campaign, preset = null) {
     [merged, campaign, tiers]
   );
 
-  return { rows, isLoading, isError, mutate };
+  return { rows, tiers, isLoading, isError, mutate };
 }
