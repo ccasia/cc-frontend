@@ -13,17 +13,19 @@ const TIKTOK_HOSTS = [
 const INSTAGRAM_HOSTS = ['instagram.com', 'www.instagram.com', 'm.instagram.com'];
 const XHS_HOSTS = ['xiaohongshu.com', 'www.xiaohongshu.com'];
 const XHS_SHORT_HOSTS = ['xhslink.com', 'www.xhslink.com', 'xhslink.cn', 'www.xhslink.cn'];
+const THREADS_HOSTS = ['threads.com', 'www.threads.com', 'threads.net', 'www.threads.net'];
 
 const KNOWN_HOST_WITHOUT_SCHEME =
-  /^(?:(?:www|m|vm|vt)\.)?(?:(?:tiktok|instagram|xiaohongshu)\.com|xhslink\.(?:com|cn))(?:[/?#]|$)/i;
+  /^(?:(?:www|m|vm|vt)\.)?(?:(?:tiktok|instagram|xiaohongshu|threads)\.com|xhslink\.(?:com|cn)|threads\.net)(?:[/?#]|$)/i;
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 const TIKTOK_POST_PATH = /^\/@[^/]+\/(?:video|photo)\/\d+/;
 const TIKTOK_SHORT_PATH = /^\/t\/[\w-]+/;
 const INSTAGRAM_POST_PATH = /^\/(?:[\w.]+\/)?(?:p|reels?|tv)\/[\w-]+/;
 const XHS_POST_PATH = /^\/(?:explore|discovery\/item|user\/profile\/\w+)\/\w+/;
+const THREADS_POST_PATH = /^\/(?:@[\w.]+\/post|share|t)\/[\w-]+/;
 
 const NOT_A_LINK =
-  "Not a TikTok, Instagram or Xiaohongshu link. Paste the post's link, e.g. https://www.tiktok.com/@name/video/123.";
+  "Not a TikTok, Instagram, Xiaohongshu or Threads link. Paste the post's link, e.g. https://www.tiktok.com/@name/video/123.";
 
 /**
  * Checks one link. Returns { link } with https:// added / http upgraded, or { error } with a
@@ -35,9 +37,12 @@ export const checkPostingLink = (rawLink) => {
 
   if (/\s/.test(value)) {
     return {
-      error: /(?:(?:tiktok|instagram|xiaohongshu)\.com|xhslink\.(?:com|cn))/i.test(value)
-        ? 'This link has a space in it. Paste just the link.'
-        : NOT_A_LINK,
+      error:
+        /(?:(?:tiktok|instagram|xiaohongshu|threads)\.com|xhslink\.(?:com|cn)|threads\.net)/i.test(
+          value
+        )
+          ? 'This link has a space in it. Paste just the link.'
+          : NOT_A_LINK,
     };
   }
 
@@ -89,9 +94,16 @@ export const checkPostingLink = (rawLink) => {
     if (path.length <= 1) {
       return { error: "This xhslink link isn't to a post. Copy the post's share link." };
     }
+  } else if (THREADS_HOSTS.includes(host)) {
+    if (!THREADS_POST_PATH.test(path)) {
+      return {
+        error:
+          "This Threads link isn't to a post. Open the post and copy its link (it has /post/ in it).",
+      };
+    }
   } else {
     return {
-      error: `Only TikTok, Instagram and Xiaohongshu links are accepted, not ${host}.`,
+      error: `Only TikTok, Instagram, Xiaohongshu and Threads links are accepted, not ${host}.`,
     };
   }
 
