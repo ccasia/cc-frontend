@@ -2,12 +2,7 @@ import { m } from 'framer-motion';
 import PropTypes from 'prop-types';
 import React, { useState } from 'react';
 
-import {
-  Box,
-  Stack,
-  CardMedia,
-  Typography,
-} from '@mui/material';
+import { Box, Stack, CardMedia, Typography } from '@mui/material';
 
 import { useMediaKitResponsive } from 'src/hooks/use-media-kit-responsive';
 
@@ -18,8 +13,8 @@ import { useAuthContext } from 'src/auth/hooks';
 
 import Iconify from 'src/components/iconify';
 import ChartContainer from 'src/components/media-kit/ChartContainer';
-import InstagramOAuthWarning from 'src/components/instagram-oauth-warning';
 import EngagementRateChart from 'src/components/media-kit/EngagementRateChart';
+import ConnectConsentDialog from 'src/components/media-kit/ConnectConsentDialog';
 import MonthlyInteractionsChart from 'src/components/media-kit/MonthlyInteractionsChart';
 import PlatformConnectionPrompt from 'src/components/media-kit/PlatformConnectionPrompt';
 
@@ -343,7 +338,7 @@ const MediaKitSocialContent = ({ instagram, forceDesktop = false }) => {
   const instagramData = useSocialMediaData((state) => state.instagram);
   const { isMobile, isTablet } = useMediaKitResponsive(forceDesktop);
 
-  const [showOAuthWarning, setShowOAuthWarning] = useState(false);
+  const [showConsent, setShowConsent] = useState(false);
 
   const dataSource = instagramData || instagram || {};
 
@@ -356,18 +351,20 @@ const MediaKitSocialContent = ({ instagram, forceDesktop = false }) => {
   if (!isConnected) {
     return (
       <>
-        <PlatformConnectionPrompt
+        <PlatformConnectionPrompt platform="Instagram" onConnect={() => setShowConsent(true)} />
+        <ConnectConsentDialog
+          open={showConsent}
           platform="Instagram"
-          onConnect={() => setShowOAuthWarning(true)}
+          onClose={() => setShowConsent(false)}
+          onContinue={() => {
+            window.open(
+              `https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=945958120199185&redirect_uri=${import.meta.env.VITE_BASE_URL}/api/social/v2/auth/instagram/callback&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_insights`,
+              '_blank',
+              'noopener'
+            );
+            setShowConsent(false);
+          }}
         />
-        {showOAuthWarning && (
-          <InstagramOAuthWarning
-            redirectUrl={`https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=945958120199185&redirect_uri=${import.meta.env.VITE_BASE_URL}/api/social/v2/auth/instagram/callback&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_insights`}
-            onCancel={() => setShowOAuthWarning(false)}
-            autoRedirect={false}
-            redirectDelay={3}
-          />
-        )}
       </>
     );
   }
