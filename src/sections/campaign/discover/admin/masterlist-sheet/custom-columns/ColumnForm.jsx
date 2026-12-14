@@ -33,12 +33,17 @@ const schema = Yup.object({
   name: Yup.string().trim().required('Give the column a name').max(MAX_NAME, 'Too long'),
   type: Yup.string().required(),
   currency: Yup.string(),
-  choices: Yup.array()
-    .of(Yup.object({ label: Yup.string().trim().required('Name this option').max(40, 'Too long') }))
-    .when('type', {
-      is: (type) => SELECT_TYPES.includes(type),
-      then: (s) => s.min(1, 'Add at least one option'),
-    }),
+  choices: Yup.array().when('type', {
+    is: (type) => SELECT_TYPES.includes(type),
+    then: (s) =>
+      s
+        .of(
+          Yup.object({
+            label: Yup.string().trim().required('Name this option').max(40, 'Too long'),
+          })
+        )
+        .min(1, 'Add at least one option'),
+  }),
 });
 
 const defaultsFor = (field) => ({
