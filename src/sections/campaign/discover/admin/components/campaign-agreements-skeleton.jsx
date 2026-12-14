@@ -5,32 +5,26 @@ import Stack from '@mui/material/Stack';
 import Table from '@mui/material/Table';
 import Skeleton from '@mui/material/Skeleton';
 import TableRow from '@mui/material/TableRow';
+import TextField from '@mui/material/TextField';
 import TableBody from '@mui/material/TableBody';
 import TableCell from '@mui/material/TableCell';
 import TableHead from '@mui/material/TableHead';
+import InputAdornment from '@mui/material/InputAdornment';
 import TableContainer from '@mui/material/TableContainer';
 
-import { useColumnOrder } from '../agreement-column-reorder';
-import { getSkeletonCount, readCampaignCache } from './campaign-cache';
-import {
-  StaticToolbar,
-  StaticSortButton,
-  StaticFilterPill,
-  StaticSearchField,
-} from './static-list-toolbar';
+import Iconify from 'src/components/iconify';
 
-const CHECKBOX_CELL_SX = { width: 28, minWidth: 28, pl: 1.5, pr: 0 };
-const INDEX_CELL_SX = { width: 32, minWidth: 32, pl: 0.5, pr: 1.5, textAlign: 'center' };
+import { StaticToolbar } from './static-list-toolbar';
+import { useColumnOrder } from '../agreement-column-reorder';
+import { SHEET_HEAD_SX } from '../masterlist-sheet/sheet-columns';
+import { getSkeletonCount, readCampaignCache } from './campaign-cache';
+
+const CHECKBOX_CELL_SX = { width: 40, minWidth: 40, pl: 1.5, pr: 0 };
+const INDEX_CELL_SX = { width: 44, minWidth: 44, px: 0.5, textAlign: 'center' };
 const STATUS_CELL_PX = { xs: 0, sm: 2 };
 const CHIP_HEIGHT = 31;
 
-const HEADER_SX = {
-  py: 1,
-  color: '#221f20',
-  fontWeight: 600,
-  bgcolor: '#f5f5f5',
-  whiteSpace: 'nowrap',
-};
+const HEADER_SX = { ...SHEET_HEAD_SX, py: 0, px: 2 };
 
 const COLUMN_LABELS = {
   creator: 'Creator',
@@ -50,26 +44,41 @@ const ROWS = [
   { name: 88, email: 150, tier: 66, outreach: 92, status: 104, amount: 76, cta: 96, view: true },
 ];
 
+const BULK_ICON_URL = 'url(/assets/icons/overview/group2People.svg) center / contain no-repeat';
+const BULK_ICON_SX = {
+  width: 16,
+  height: 16,
+  bgcolor: 'currentColor',
+  mask: BULK_ICON_URL,
+  WebkitMask: BULK_ICON_URL,
+};
+
 // Same look as the toolbar buttons with nothing ticked, which is how the page opens.
 const ICON_BUTTON_SX = {
-  width: 38,
-  height: 38,
+  height: 40,
+  px: '12px',
   borderRadius: '8px',
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'center',
+  gap: '6px',
   boxSizing: 'border-box',
+  fontSize: '0.85rem',
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
 };
 
 const BULK_SX = {
   ...ICON_BUTTON_SX,
   bgcolor: 'rgba(145, 158, 171, 0.24)',
+  color: '#B0B0B1',
   border: '1px solid #EDEDED',
   pb: '3px',
 };
 
 const ADDITIONAL_SX = {
   ...ICON_BUTTON_SX,
+  gap: '8px',
+  color: '#FFFFFF',
   background:
     'linear-gradient(0deg, #B0B0B1, #B0B0B1), linear-gradient(0deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.6))',
   boxShadow: '0px -3px 0px 0px #0000001A inset',
@@ -91,7 +100,6 @@ export default function CampaignAgreementsSkeleton({ columns: knownColumns, camp
   const fallbackColumns = useFallbackColumns(campaignId);
   const columns = knownColumns ?? fallbackColumns;
   const count = getSkeletonCount(campaignId, 'agreementCount', { fallback: 5, max: 8 });
-  const firstColumnSx = (id) => (id === columns[0] ? { pl: 0 } : {});
 
   const renderHeader = (id) => (
     <TableCell
@@ -104,7 +112,6 @@ export default function CampaignAgreementsSkeleton({ columns: knownColumns, camp
         }),
         ...(id === 'status' && { px: STATUS_CELL_PX }),
         ...(id === 'receipt' && { textAlign: 'center' }),
-        ...firstColumnSx(id),
       }}
     >
       {COLUMN_LABELS[id]}
@@ -116,11 +123,8 @@ export default function CampaignAgreementsSkeleton({ columns: knownColumns, camp
       case 'creator':
         return (
           <Stack direction="row" alignItems="center" spacing={1}>
-            <Skeleton
-              variant="circular"
-              sx={{ width: { xs: 32, sm: 40 }, height: { xs: 32, sm: 40 }, flexShrink: 0 }}
-            />
-            <Stack spacing={1} justifyContent="center" sx={{ height: 44 }}>
+            <Skeleton variant="circular" sx={{ width: 32, height: 32, flexShrink: 0 }} />
+            <Stack spacing={0.75} justifyContent="center" sx={{ height: 36 }}>
               <Skeleton width={row.name} height={14} />
               <Skeleton width={row.email} height={12} />
             </Stack>
@@ -154,29 +158,31 @@ export default function CampaignAgreementsSkeleton({ columns: knownColumns, camp
 
   return (
     <Box aria-busy="true" aria-label="Loading">
-      <Stack direction="column" spacing={2}>
+      <Stack direction="column" spacing={1.5}>
         <StaticToolbar
           direction={{ xs: 'column', sm: 'row' }}
           alignItems={{ sm: 'center' }}
           justifyContent="space-between"
-          spacing={2}
-          sx={{ mb: 1.5 }}
+          spacing={1.5}
         >
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ sm: 'center' }}>
-            <StaticSearchField />
-            <StaticSortButton />
-            <StaticFilterPill>Outreach Status</StaticFilterPill>
-            <StaticFilterPill>Agreement Status</StaticFilterPill>
-          </Stack>
+          <TextField
+            size="small"
+            placeholder="Search creators"
+            sx={{ width: { xs: '100%', sm: 300 }, bgcolor: '#FFFFFF' }}
+            inputProps={{ tabIndex: -1, readOnly: true }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Iconify icon="eva:search-fill" width={18} sx={{ color: '#8E8E93' }} />
+                </InputAdornment>
+              ),
+            }}
+          />
 
           <Stack direction="row" alignItems="center" spacing={1}>
             <Box sx={BULK_SX}>
-              <Box
-                component="img"
-                src="/assets/icons/overview/group2People.svg"
-                alt=""
-                sx={{ width: 16, height: 16 }}
-              />
+              <Box component="span" aria-hidden sx={{ ...BULK_ICON_SX, flexShrink: 0 }} />
+              Send Bulk Agreement
             </Box>
             <Box sx={ADDITIONAL_SX}>
               <Box
@@ -185,27 +191,35 @@ export default function CampaignAgreementsSkeleton({ columns: knownColumns, camp
                 alt=""
                 sx={{ width: 14, height: 18 }}
               />
+              Send Additional Agreement
             </Box>
           </Stack>
         </StaticToolbar>
 
-        <TableContainer sx={{ width: '100%', position: 'relative', overflow: 'auto' }}>
-          <Table size="small">
+        <TableContainer
+          sx={{
+            width: '100%',
+            position: 'relative',
+            overflow: 'auto',
+            bgcolor: '#FFFFFF',
+            borderRadius: 1,
+          }}
+        >
+          <Table size="small" sx={{ borderCollapse: 'separate', borderSpacing: 0 }}>
             <TableHead>
-              <TableRow>
+              <TableRow sx={{ '&:last-of-type .MuiTableCell-root': { borderColor: '#E7E7E7' } }}>
                 <TableCell
                   padding="checkbox"
-                  sx={{ ...CHECKBOX_CELL_SX, borderRadius: '10px 0 0 10px', bgcolor: '#f5f5f5' }}
+                  sx={{ ...HEADER_SX, ...CHECKBOX_CELL_SX, borderRight: 'none' }}
                 />
-                <TableCell sx={{ ...INDEX_CELL_SX, bgcolor: '#f5f5f5' }} />
+                <TableCell sx={{ ...HEADER_SX, ...INDEX_CELL_SX }}>No.</TableCell>
                 {columns.map(renderHeader)}
                 <TableCell
                   sx={{
                     ...HEADER_SX,
-                    pr: 1,
+                    borderRight: 'none',
                     width: { xs: '15%', sm: 'auto' },
                     minWidth: { xs: 70, sm: 'auto' },
-                    borderRadius: '0 10px 10px 0',
                   }}
                 >
                   Agreement PDF
@@ -224,13 +238,7 @@ export default function CampaignAgreementsSkeleton({ columns: knownColumns, camp
                       <Skeleton width={10} height={12} sx={{ mx: 'auto' }} />
                     </TableCell>
                     {columns.map((id) => (
-                      <TableCell
-                        key={id}
-                        sx={{
-                          ...(id === 'status' && { px: STATUS_CELL_PX }),
-                          ...firstColumnSx(id),
-                        }}
-                      >
+                      <TableCell key={id} sx={{ ...(id === 'status' && { px: STATUS_CELL_PX }) }}>
                         {renderCell(id, row)}
                       </TableCell>
                     ))}

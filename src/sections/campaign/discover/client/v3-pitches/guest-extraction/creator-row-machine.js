@@ -434,6 +434,7 @@ export function creatorRowReducer(state, action) {
               // Threads is never scraped, so its row opens for typing right away.
               entryMode: isScrapedPlatform(action.platform) ? row.entryMode : ENTRY_MODE.MANUAL,
               linkError: null,
+              ...(action.manual ? { entryMode: ENTRY_MODE.MANUAL } : {}),
             }
           : {
               ...row,

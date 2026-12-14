@@ -109,6 +109,7 @@ export default function useGuestExtraction({
   skipDraftRow,
   resolveCreator,
   recoveryReady = true,
+  autoFetch = true,
 }) {
   const [state, dispatch] = useReducer(creatorRowReducer, undefined, createInitialState);
 
@@ -368,7 +369,7 @@ export default function useGuestExtraction({
         setTimeout(() => {
           if (!isCurrentContext(rowId, contextVersion)) return;
           const result = validateProfileLink(value, expectedPlatform);
-          if (result.ok) {
+          if (result.ok && autoFetch) {
             pendingFetch.current.set(rowId, {
               key: result.profile.canonicalKey,
               contextVersion,
@@ -385,11 +386,12 @@ export default function useGuestExtraction({
             canonicalProfileKey: result.ok ? result.profile.canonicalKey : null,
             platform: result.ok ? result.profile.platform : null,
             error: result.ok ? null : { code: result.code, message: result.message },
+            manual: !autoFetch,
           });
         }, VALIDATION_DEBOUNCE_MS)
       );
     },
-    [isCurrentContext]
+    [autoFetch, isCurrentContext]
   );
 
   const setLink = useCallback(

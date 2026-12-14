@@ -1,6 +1,6 @@
 import PropTypes from 'prop-types';
-import { useState } from 'react';
 import { useSnackbar } from 'notistack';
+import { useMemo, useState } from 'react';
 
 import {
   Box,
@@ -18,9 +18,10 @@ import {
 } from '@mui/material';
 
 import Iconify from 'src/components/iconify';
-import { StatusChip, StatusSelect } from 'src/components/status-chip';
+import { StatusChip } from 'src/components/status-chip';
 
 import { OPTION_COLORS } from './config';
+import MultiSelectValue from './custom-columns/MultiSelectValue';
 import {
   whiteFieldSx,
   modalPaperProps,
@@ -41,39 +42,32 @@ const footerLinkSx = {
   '&:hover': { bgcolor: '#F5F5F5', color: '#231F20' },
 };
 
-/**
- * One Angle / Recipe cell. Admins pick from the campaign's options (or clear it);
- * clients see the chip read-only.
- */
-export function SheetOptionCell({ option, options, canEdit, onChange, onManage }) {
-  if (!canEdit) {
-    return option ? (
-      <StatusChip color={option.color}>{option.label}</StatusChip>
-    ) : (
-      <Typography sx={{ fontSize: 13, color: '#C7C7CC' }}>–</Typography>
-    );
-  }
+export function SheetOptionCell({ label, values, options, limit, canEdit, onChange, onManage }) {
+  const field = useMemo(
+    () => ({
+      name: label,
+      options: { choices: options.map((o) => ({ id: o.id, label: o.label, color: o.color })) },
+    }),
+    [label, options]
+  );
 
   return (
-    <StatusSelect
-      value={option?.id ?? null}
-      options={options.map((o) => ({ value: o.id, label: o.label, color: o.color }))}
-      onChange={(id) => onChange(id)}
-      placeholder={options.length ? 'Not set' : 'Add options'}
+    <MultiSelectValue
+      field={field}
+      value={values.map((o) => o.id)}
+      disabled={!canEdit}
+      dense
+      limit={limit}
+      onSave={(ids) => onChange(ids || [])}
+      addLabel={
+        <StatusChip empty>
+          {options.length ? 'Not set' : 'Add options'}
+          <Iconify icon="eva:chevron-down-fill" width={14} sx={{ flexShrink: 0 }} />
+        </StatusChip>
+      }
       footer={(close) => (
         <>
-          {options.length > 0 && <Divider sx={{ my: 0.25 }} />}
-          {option && (
-            <ButtonBase
-              sx={footerLinkSx}
-              onClick={() => {
-                close();
-                onChange(null);
-              }}
-            >
-              Clear
-            </ButtonBase>
-          )}
+          <Divider sx={{ my: 0.25 }} />
           <ButtonBase
             sx={footerLinkSx}
             onClick={() => {
@@ -90,8 +84,10 @@ export function SheetOptionCell({ option, options, canEdit, onChange, onManage }
 }
 
 SheetOptionCell.propTypes = {
-  option: PropTypes.object,
+  label: PropTypes.string.isRequired,
+  values: PropTypes.array.isRequired,
   options: PropTypes.array.isRequired,
+  limit: PropTypes.number,
   canEdit: PropTypes.bool,
   onChange: PropTypes.func.isRequired,
   onManage: PropTypes.func.isRequired,

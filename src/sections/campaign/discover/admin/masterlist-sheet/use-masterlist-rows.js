@@ -3,15 +3,22 @@ import { useMemo } from 'react';
 import useGetV3Pitches from 'src/hooks/use-get-v3-pitches';
 import useGetActiveCreditTiers from 'src/hooks/use-get-active-credit-tiers';
 
+import { titleCaseName } from 'src/utils/format-name';
 import { storedProfileLink } from 'src/utils/platform-metric';
 import { createSocialProfileUrl, extractUsernameFromProfileLink } from 'src/utils/media-kit-utils';
 
 import { creatorHandles } from './profile-search';
-import { STATUS_META, STATUS_GROUPS, UNKNOWN_STATUS, VISIBLE_STATUSES } from './config';
 import {
   resolveRowTier,
   resolveRowMetrics,
 } from '../../client/v3-pitches/resolve-pitch-platform-stats';
+import {
+  STATUS_META,
+  STATUS_GROUPS,
+  UNKNOWN_STATUS,
+  VISIBLE_STATUSES,
+  PITCH_TYPE_LABELS,
+} from './config';
 
 const canonical = (status) =>
   String(status || '')
@@ -22,6 +29,13 @@ const canonical = (status) =>
  * Pitches plus shortlisted creators that never had a pitch record, the same
  * merge the old master list does, so both views list the same creators.
  */
+function pitchType(pitch) {
+  const typeLabel = PITCH_TYPE_LABELS[pitch.type] ?? pitch.type ?? null;
+  const invited = pitch.isInvited || pitch.status === 'INVITED' || pitch.acceptedInviteByCreatorId;
+  const typeDetail = pitch.type === 'shortlisted' && invited ? '(Discovery Tool)' : null;
+  return { typeLabel, typeDetail };
+}
+
 function mergeWithShortlisted(pitches, campaign) {
   const shortlisted = campaign?.shortlisted || [];
   const byUserId = new Map(shortlisted.filter((s) => s.userId).map((s) => [s.userId, s]));
@@ -99,7 +113,7 @@ function toRow(pitch, campaign, tiers) {
   return {
     id: pitch.id,
     pitch,
-    name: pitch.user?.name || 'Unnamed creator',
+    name: titleCaseName(pitch.user?.name) || 'Unnamed creator',
     // Placeholder creator added by profile link, not a registered account yet.
     isGuest: Boolean(creator?.isGuest || pitch.user?.status === 'guest'),
     // Profile photo, else the connected Instagram/TikTok picture.
@@ -128,6 +142,7 @@ function toRow(pitch, campaign, tiers) {
     email: creator?.isGuest ? '' : pitch.user?.email || '',
     phone: pitch.user?.phoneNumber || '',
     createdAt: pitch.createdAt,
+    ...pitchType(pitch),
   };
 }
 

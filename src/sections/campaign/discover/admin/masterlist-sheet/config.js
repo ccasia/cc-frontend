@@ -57,6 +57,7 @@ export const VISIBLE_STATUSES = STATUS_GROUPS.flatMap((g) => g.statuses);
 // Scrollable columns, after the sticky No. and Name columns.
 export const COLUMNS = [
   { key: 'status', label: 'Status', width: 170, chip: true },
+  { key: 'type', label: 'Type', width: 210, adminOnly: true },
   { key: 'outreach', label: 'Outreach', width: 150, chip: true },
   { key: 'platform', label: 'Platform', width: 110 },
   { key: 'handle', label: 'Handle', width: 170 },
@@ -77,6 +78,12 @@ export const COLUMNS = [
 ];
 
 export const DEFAULT_HIDDEN = ['email', 'phone'];
+
+export const PITCH_TYPE_LABELS = {
+  video: 'Pitch (Video)',
+  text: 'Pitch (Letter)',
+  shortlisted: 'Shortlisted',
+};
 
 // Built-in columns that can't be sorted by clicking their header.
 export const UNSORTABLE = ['comments'];
