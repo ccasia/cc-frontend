@@ -50,7 +50,7 @@ const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)';
 
 const withCount = (label, count) => (count == null ? label : `${label} (${count})`);
 
-const getAgreementsCount = (submissions, agreements, pitches, shortlisted) => {
+const getAgreementsCount = (agreements, pitches, shortlisted) => {
   // Get approved pitch user IDs
   const approvedPitchUserIds = new Set(
     (pitches || [])
@@ -78,13 +78,9 @@ const getAgreementsCount = (submissions, agreements, pitches, shortlisted) => {
   // Combine both sets for total agreements
   const totalAgreementsUserIds = new Set([...approvedPitchUserIds, ...shortlistedUserIds]);
 
-  const totalAgreements = (agreements || []).filter((a) => {
-    if (!totalAgreementsUserIds.has(a.userId)) return false;
-    const isUnlinkedGuest = a?.user?.creator?.isGuest === true;
-    if (!isUnlinkedGuest) return true;
-    const hasSubmission = (submissions || []).some((s) => s.userId === a.userId);
-    return hasSubmission;
-  }).length;
+  const totalAgreements = (agreements || []).filter((a) =>
+    totalAgreementsUserIds.has(a.userId)
+  ).length;
 
   return totalAgreements;
 };
@@ -138,24 +134,14 @@ const CampaignTabs = ({
     [isClient, getClientAllowedTabs]
   );
 
-  const agreementSubmissions = useMemo(
-    () => campaign?.submission?.filter((s) => s.submissionType?.type === 'AGREEMENT_FORM'),
-    [campaign?.submission]
-  );
-
   // Counts show the last known numbers on refresh and update in place when fresh data arrives.
   const cachedCounts = useMemo(() => readCampaignCache(campaignId), [campaignId]);
   const agreementCount = useMemo(
     () =>
       campaign && campaignAgreements
-        ? getAgreementsCount(
-            agreementSubmissions,
-            campaignAgreements,
-            campaign.pitch,
-            campaign.shortlisted
-          )
+        ? getAgreementsCount(campaignAgreements, campaign.pitch, campaign.shortlisted)
         : null,
-    [campaign, campaignAgreements, agreementSubmissions]
+    [campaign, campaignAgreements]
   );
   const counts = {
     pitch: campaign ? campaign.pitch?.length || 0 : cachedCounts.pitchCount,

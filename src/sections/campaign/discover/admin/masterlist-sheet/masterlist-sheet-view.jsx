@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import { useSnackbar } from 'notistack';
 import { useQueryClient } from '@tanstack/react-query';
-import React, { useRef, useMemo, useState, useEffect, useDeferredValue } from 'react';
+import React, { useRef, useMemo, useState, useEffect, useCallback, useDeferredValue } from 'react';
 
 import {
   Box,
@@ -14,14 +14,14 @@ import {
   Tooltip,
   Checkbox,
   MenuItem,
-  TextField,
   Typography,
   ButtonBase,
   IconButton,
   ListItemText,
-  InputAdornment,
-  CircularProgress,
 } from '@mui/material';
+
+import { useBlockSwipeBack } from 'src/hooks/use-block-swipe-back';
+import useSyncCampaignCredits from 'src/hooks/use-sync-campaign-credits';
 
 import { fDate } from 'src/utils/format-time';
 import { getUserDisplay } from 'src/utils/user-display';
@@ -36,15 +36,19 @@ import Iconify from 'src/components/iconify';
 import { StatusChip, StatusSelect } from 'src/components/status-chip';
 
 import PitchModal from '../pitch-modal';
+import useChipWidths from './use-chip-widths';
 import SheetSummaryBar from './SheetSummaryBar';
 import useSheetExtras from './use-sheet-extras';
 import SquareCheckIcon from './square-check-icon';
+import SheetFilterMenu from './sheet-filter-menu';
 import { parseProfileQuery } from './profile-search';
 import FieldValue from './custom-columns/FieldValue';
 import useMasterlistLive from './use-masterlist-live';
 import useMasterlistRows from './use-masterlist-rows';
+import useFitTableHeight from './use-fit-table-height';
 import ApprovalSetupModal from '../approval-setup-modal';
 import { getPlatformIcon } from '../../master-list-row-kit';
+import SheetSearch, { useFindShortcut } from './sheet-search';
 import V3PitchModal from '../../client/v3-pitches/v3-pitch-modal';
 import ColumnFormPopover from './custom-columns/ColumnFormPopover';
 import matchCampaignPercentage from '../match-campaign-percentage';
@@ -52,13 +56,15 @@ import useCustomColumns from './custom-columns/use-custom-columns';
 import { fieldIdOf, isFieldKey } from './custom-columns/constants';
 import ApprovalConfirmationModal from '../approval-confirmation-modal';
 import { toPlainText } from '../../client/v3-pitches/creator-notes/mentions';
+import MasterlistSheetSkeleton from '../components/masterlist-sheet-skeleton';
 import useCreatorNotes from '../../client/v3-pitches/creator-notes/use-creator-notes';
 import RowNotesPreview from '../../client/v3-pitches/creator-notes/row-notes-preview';
+import AddCreatorsDialog from '../../client/v3-pitches/add-creators/AddCreatorsDialog';
+import { lower, rankIn, nextSort, numberOrNull, compareSortValues } from './sheet-sort';
 import { SheetOptionCell, DerivedStatusChip, ManageOptionsDialog } from './sheet-options';
 import CreatorNotesDrawer from '../../client/v3-pitches/creator-notes/creator-notes-drawer';
 import PitchRemovalDialog, { isApprovedPitch } from '../../client/v3-pitches/pitch-removal-dialog';
 import useGuestMetricsDecision from '../../client/v3-pitches/guest-extraction/use-guest-metrics-decision';
-import AutomaticCreatorScrapeDialog from '../../client/v3-pitches/guest-extraction/automatic-creator-scrape-dialog';
 import {
   fieldSortValue,
   formatFieldValue,
@@ -66,10 +72,13 @@ import {
   fieldFilterChoices,
 } from './custom-columns/utils';
 import {
-  AddCreatorModal,
-  PlatformCreatorModal,
-  NonPlatformCreatorFormDialog,
-} from '../../client/v3-pitches/campaign-v3-pitches';
+  moveKey,
+  SortArrow,
+  loadWidths,
+  useColumnDrag,
+  SHEET_HEAD_SX,
+  useColumnResize,
+} from './sheet-columns';
 import {
   COLUMNS,
   UNSORTABLE,
@@ -85,41 +94,16 @@ import {
 const HIDDEN_KEY = 'masterlist-sheet:hidden-columns';
 const ORDER_KEY = 'masterlist-sheet:column-order';
 const WIDTHS_KEY = 'masterlist-sheet:column-widths';
-
-// Column resizing: narrowest / widest a column can be dragged to, and the arrow-key step.
-const MIN_COL_W = 60;
-const MAX_COL_W = 800;
-const KEY_STEP_W = 10;
-const clampWidth = (w) => Math.round(Math.min(MAX_COL_W, Math.max(MIN_COL_W, w)));
-
-// Thin strip on a header's right edge that resizes the column; shows a blue line on the edge on hover.
-const resizeHandleSx = {
-  position: 'absolute',
-  top: 0,
-  right: 0,
-  bottom: 0,
-  width: 8,
-  cursor: 'col-resize',
-  zIndex: 1,
-  outline: 'none',
-  // Full height, flush against the column's border (the header clips anything past it).
-  '&::after': {
-    content: '""',
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    right: 0,
-    width: 2,
-    bgcolor: 'transparent',
-    transition: 'background-color 0.15s',
-  },
-  '&:hover::after, &:focus-visible::after, &[data-resizing="true"]::after': { bgcolor: '#1340FF' },
-};
+const GROUP_ORDER_KEY = 'masterlist-sheet:group-order';
 
 const BORDER = '#E7E7E7';
 const MUTED = '#8E8E93';
 const TEXT = '#231F20';
 const ROW_HEIGHT = 40;
+const CELL_PX = 8;
+const CHIP_GAP = 4;
+const MAX_FIT_W = 360;
+const MORE_W = 28;
 const NO_W = 48;
 // Fits the 24px avatar plus the name.
 const NAME_W = 230;
@@ -140,12 +124,7 @@ const cellSx = {
 };
 
 const headSx = {
-  ...cellSx,
-  height: 36,
-  bgcolor: '#F4F4F4',
-  fontWeight: 600,
-  fontSize: 12,
-  color: '#636366',
+  ...SHEET_HEAD_SX,
   position: 'sticky',
   top: 0,
   zIndex: 2,
@@ -198,17 +177,15 @@ function loadHidden() {
 }
 
 const DEFAULT_ORDER = COLUMNS.map((c) => c.key);
+const DEFAULT_GROUP_ORDER = STATUS_GROUPS.map((g) => g.key);
 
-// Saved column widths: { columnKey: px }. Columns not in it use their default width.
-function loadWidths() {
+function loadGroupOrder() {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(WIDTHS_KEY) || '{}');
-    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
-    return Object.fromEntries(
-      Object.entries(saved).filter(([, w]) => typeof w === 'number' && Number.isFinite(w))
-    );
+    const saved = JSON.parse(window.localStorage.getItem(GROUP_ORDER_KEY) || '[]');
+    const known = Array.isArray(saved) ? saved.filter((k) => DEFAULT_GROUP_ORDER.includes(k)) : [];
+    return [...known, ...DEFAULT_GROUP_ORDER.filter((k) => !known.includes(k))];
   } catch {
-    return {};
+    return DEFAULT_GROUP_ORDER;
   }
 }
 
@@ -224,14 +201,6 @@ function loadOrder() {
   } catch {
     return DEFAULT_ORDER;
   }
-}
-
-/** Moves `from` to where `to` sits in the order. */
-function moveKey(order, from, to) {
-  if (from === to) return order;
-  const next = order.filter((k) => k !== from);
-  next.splice(order.indexOf(to), 0, from);
-  return next;
 }
 
 // Plain span (not Typography): it's drawn in most empty cells, so keep it cheap.
@@ -271,11 +240,13 @@ const outreachLabel = (value) =>
 const platformLabel = (platform) => platformMeta(platform).label;
 // Engagement rate for Instagram / TikTok, Recent Views for Threads.
 const primaryMetric = (r) => formatPrimaryMetric(r.platform, r.engagementRate, { compact: true });
+const typeText = (r) => [r.typeLabel, r.typeDetail].filter(Boolean).join(' ');
 
 // Plain-text value per column, for search and CSV.
 const textValue = (key, r) =>
   ({
     status: r.statusLabel,
+    type: typeText(r),
     outreach: outreachLabel(r.outreachStatus),
     platform: platformLabel(r.platform),
     handle: r.username ? `@${r.username}` : '',
@@ -288,8 +259,8 @@ const textValue = (key, r) =>
     email: r.email,
     phone: r.phone,
     added: r.createdAt ? fDate(r.createdAt) : '',
-    angle: r.angle?.label ?? '',
-    recipe: r.recipe?.label ?? '',
+    angle: r.angle.map((o) => o.label).join(', '),
+    recipe: r.recipe.map((o) => o.label).join(', '),
     submission: r.submission
       ? `${SUBMISSION_META[r.submission.stage]?.label ?? ''} (${r.submission.posted}/${r.submission.total} posted)`
       : '',
@@ -297,9 +268,7 @@ const textValue = (key, r) =>
   })[key];
 
 const NOT_SET = 'NOT_SET';
-// Cmd+F / Ctrl+F jumps to the sheet's search, since the browser's find can't see rows not drawn yet.
-const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
-const FIND_SHORTCUT = IS_MAC ? '⌘F' : 'Ctrl+F';
+const CHIP_FILTERS = ['status', 'outreach'];
 const PAUSED_FILTER_HINT = 'Filters are off while searching by link';
 const NO_FIELD_VALUES = {};
 const NO_TIERS = [];
@@ -326,15 +295,6 @@ const RECEIPT_ORDER = Object.keys(RECEIPT_META);
 // Followed up, Unresponsive).
 const OUTREACH_ORDER = OUTREACH_STATUS_OPTIONS.map((o) => o.value);
 
-/** Index in `list`, or null when missing (empty cells sort last). */
-const rankIn = (list, value) => {
-  const i = list.indexOf(value);
-  return i === -1 ? null : i;
-};
-
-const lower = (v) => (v ? String(v).toLowerCase() : null);
-const numberOrNull = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
-
 /** Built-in column value a row sorts on (null = empty). `ctx` has the tier and option orders. */
 const builtinSortValue = (key, r, ctx) => {
   switch (key) {
@@ -342,6 +302,8 @@ const builtinSortValue = (key, r, ctx) => {
       return lower(r.name);
     case 'status':
       return STATUS_RANK[r.status] ?? null;
+    case 'type':
+      return lower(typeText(r));
     case 'outreach':
       return rankIn(OUTREACH_ORDER, r.outreachStatus);
     case 'platform':
@@ -360,7 +322,7 @@ const builtinSortValue = (key, r, ctx) => {
       return lower(r.products);
     case 'angle':
     case 'recipe':
-      return r[key] ? rankIn(ctx.optionIds[key], r[key].id) : null;
+      return r[key].length ? rankIn(ctx.optionIds[key], r[key][0].id) : null;
     case 'submission':
       return r.submission ? rankIn(SUBMISSION_ORDER, r.submission.stage) : null;
     case 'receipt':
@@ -375,37 +337,6 @@ const builtinSortValue = (key, r, ctx) => {
       return null;
   }
 };
-
-/** Ascending compare with empty values last whichever way the column is sorted. */
-const compareSortValues = (a, b, dir) => {
-  if (a === null && b === null) return 0;
-  if (a === null) return 1;
-  if (b === null) return -1;
-  let result;
-  if (typeof a === 'number' && typeof b === 'number') result = a - b;
-  else result = String(a).localeCompare(String(b), undefined, { numeric: true });
-  return dir === 'desc' ? -result : result;
-};
-
-// Header click: ascending, then descending, then back to the sheet's own order.
-const nextSort = (sort, key) => {
-  if (sort?.key !== key) return { key, dir: 'asc' };
-  if (sort.dir === 'asc') return { key, dir: 'desc' };
-  return null;
-};
-
-/** Arrow beside a sorted column's name. */
-function SortArrow({ dir }) {
-  return (
-    <Iconify
-      icon={dir === 'asc' ? 'eva:arrow-upward-fill' : 'eva:arrow-downward-fill'}
-      width={14}
-      sx={{ color: BLUE, flexShrink: 0 }}
-    />
-  );
-}
-
-SortArrow.propTypes = { dir: PropTypes.oneOf(['asc', 'desc']).isRequired };
 
 /**
  * Copy text, resolving true/false. The async clipboard can hang (unfocused window, pending
@@ -576,74 +507,6 @@ SheetRow.propTypes = {
   cellDeps: PropTypes.object,
 };
 
-const SEARCH_DELAY_MS = 200;
-
-/**
- * The search box keeps its own text, so typing only re-renders this input. The sheet gets the
- * text once typing pauses, instead of redrawing every row on each keystroke.
- */
-function SheetSearch({ onSearch, inputRef }) {
-  const [value, setValue] = useState('');
-
-  useEffect(() => {
-    const timer = setTimeout(() => onSearch(value), SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [value, onSearch]);
-
-  return (
-    <TextField
-      size="small"
-      placeholder="Search or paste a profile link"
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      inputRef={inputRef}
-      inputProps={{ 'aria-label': 'Search creators, or paste a profile link' }}
-      sx={{ width: { xs: '100%', sm: 300 }, bgcolor: '#FFFFFF' }}
-      InputProps={{
-        startAdornment: (
-          <InputAdornment position="start">
-            <Iconify icon="eva:search-fill" width={18} sx={{ color: MUTED }} />
-          </InputAdornment>
-        ),
-        endAdornment: value ? (
-          <InputAdornment position="end">
-            <IconButton
-              size="small"
-              aria-label="Clear search"
-              onClick={() => setValue('')}
-              sx={{ p: 0.25 }}
-            >
-              <Iconify icon="eva:close-fill" width={16} />
-            </IconButton>
-          </InputAdornment>
-        ) : (
-          <InputAdornment position="end">
-            <Box
-              component="kbd"
-              sx={{
-                px: 0.5,
-                borderRadius: 0.5,
-                border: `1px solid ${BORDER}`,
-                fontFamily: 'inherit',
-                fontSize: 11,
-                color: MUTED,
-                lineHeight: 1.6,
-              }}
-            >
-              {FIND_SHORTCUT}
-            </Box>
-          </InputAdornment>
-        ),
-      }}
-    />
-  );
-}
-
-SheetSearch.propTypes = {
-  onSearch: PropTypes.func.isRequired,
-  inputRef: PropTypes.object,
-};
-
 /** Empty sheet after a profile-link search: the creator isn't on this list (or the link isn't a profile). */
 function ProfileNotFound({ query, onAdd }) {
   if (query.notProfile) {
@@ -721,11 +584,10 @@ export function toClientPitch(pitch, campaign) {
 const filterValue = (key, r) =>
   ({
     status: r.statusLabel,
+    type: typeText(r) || null,
     outreach: r.outreachStatus,
     platform: r.platform,
     tier: r.tierName,
-    angle: r.angle?.id,
-    recipe: r.recipe?.id,
     submission: r.submission?.stage,
     receipt: r.receipt,
   })[key] ?? NOT_SET;
@@ -768,7 +630,7 @@ export default function MasterlistSheetView({
 
   // Angle / Recipe options and values, plus submission and receipt status.
   const extras = useSheetExtras(campaign?.id, isPublic ? publicLink.sheet : null);
-  const { statuses: sheetStatuses, valueOf: sheetValueOf } = extras;
+  const { statuses: sheetStatuses, valuesOf: sheetValuesOf } = extras;
   const isAdmin = !isPublic && ['admin', 'superadmin'].includes(user?.role);
   const isClientUser = !isPublic && user?.role === 'client';
   const canEditSheet = isAdmin && !isDisabled;
@@ -848,24 +710,22 @@ export default function MasterlistSheetView({
           ...r,
           notesSummary: summary,
           latestComment: latest ? toPlainText(latest.text) : '',
-          angle: sheetValueOf(r.creatorId, 'ANGLE'),
-          recipe: sheetValueOf(r.creatorId, 'RECIPE'),
+          angle: sheetValuesOf(r.creatorId, 'ANGLE'),
+          recipe: sheetValuesOf(r.creatorId, 'RECIPE'),
           submission: status?.submission ?? null,
           receipt: status?.receipt ?? null,
           // Custom column values: { fieldId: value }
           fieldValues: custom.valuesByCreator.get(r.creatorId) || NO_FIELD_VALUES,
         };
       }),
-    [baseRows, notesByCreator, sheetStatuses, sheetValueOf, custom.valuesByCreator]
+    [baseRows, notesByCreator, sheetStatuses, sheetValuesOf, custom.valuesByCreator]
   );
 
-  const handleSheetValue = async (r, column, optionId) => {
+  const handleSheetValues = async (r, column, optionIds) => {
     try {
-      await extras.setValue(r.creatorId, column, optionId);
+      await extras.setValues(r.creatorId, column, optionIds);
     } catch (error) {
-      enqueueSnackbar(error?.response?.data?.message || 'Failed to save', { variant: 'error' });
-      // Lets the chip switch back to the saved value.
-      throw error;
+      throw new Error(error?.response?.data?.message || 'Failed to save');
     }
   };
 
@@ -879,29 +739,14 @@ export default function MasterlistSheetView({
   const searchInputRef = useRef(null);
 
   // Cmd+F / Ctrl+F goes to the sheet's search, so pasting a profile link works as it does in
-  // Google Sheets. Pressed again while in the search, the browser's own find opens.
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'f')
-        return;
-      const input = searchInputRef.current;
-      // Not while a dialog or menu is open (its focus trap would pull focus straight back).
-      if (!input || document.activeElement === input || e.target.closest?.('.MuiModal-root'))
-        return;
-      e.preventDefault();
-      input.focus();
-      input.select();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useFindShortcut(searchInputRef);
   const [grouped, setGrouped] = useState(true);
   const [hidden, setHidden] = useState(loadHidden);
   const [order, setOrder] = useState(loadOrder);
-  const [widths, setWidths] = useState(loadWidths);
-  const [dragKey, setDragKey] = useState(null);
-  const [overKey, setOverKey] = useState(null);
+  const [groupOrder, setGroupOrder] = useState(loadGroupOrder);
+  const [widths, setWidths] = useState(() => loadWidths(WIDTHS_KEY));
   const [columnsAnchor, setColumnsAnchor] = useState(null);
+  useBlockSwipeBack(Boolean(columnsAnchor));
   const [selectedId, setSelectedId] = useState(null);
   // Status groups (Confirmed, With client, ...) the user has minimized.
   const [collapsed, setCollapsed] = useState([]);
@@ -913,105 +758,53 @@ export default function MasterlistSheetView({
       window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(hidden));
       window.localStorage.setItem(ORDER_KEY, JSON.stringify(order));
       window.localStorage.setItem(WIDTHS_KEY, JSON.stringify(widths));
+      window.localStorage.setItem(GROUP_ORDER_KEY, JSON.stringify(groupOrder));
     } catch {
       // Storage blocked: the choice just won't be remembered.
     }
-  }, [hidden, order, widths]);
+  }, [hidden, order, widths, groupOrder]);
 
   // A column's width: what this person dragged it to, else its default.
-  const widthOf = (c) => widths[c.key] ?? c.width;
-
-  // Column resizing. While dragging, the <col> and the table are sized directly (no re-render,
-  // so a 1,000-row sheet stays smooth); the width is saved when the drag ends.
-  const tableRef = useRef(null);
-  const resizeRef = useRef(null);
-
-  const startResize = (e, c) => {
-    if (e.button !== 0) return;
-    // Not a header click (sort) or a column move.
-    e.preventDefault();
-    e.stopPropagation();
-    const table = tableRef.current;
-    const col = table?.querySelector(`col[data-col="${CSS.escape(c.key)}"]`);
-    if (!table || !col) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.currentTarget.dataset.resizing = 'true';
-    resizeRef.current = {
-      key: c.key,
-      startX: e.clientX,
-      startWidth: widthOf(c),
-      width: widthOf(c),
-      startTableWidth: table.offsetWidth,
-      col,
-      table,
-    };
-    document.body.style.cursor = 'col-resize';
-  };
-
-  const moveResize = (e) => {
-    const drag = resizeRef.current;
-    if (!drag) return;
-    drag.width = clampWidth(drag.startWidth + e.clientX - drag.startX);
-    drag.col.style.width = `${drag.width}px`;
-    drag.table.style.width = `${drag.startTableWidth + drag.width - drag.startWidth}px`;
-  };
-
-  const endResize = (e) => {
-    const drag = resizeRef.current;
-    if (!drag) return;
-    resizeRef.current = null;
-    e.currentTarget.releasePointerCapture?.(e.pointerId);
-    delete e.currentTarget.dataset.resizing;
-    document.body.style.cursor = '';
-    // Hand the table's width back to React (it's worked out from the saved widths).
-    drag.table.style.width = '';
-    if (drag.width !== drag.startWidth) {
-      setWidths((prev) => ({ ...prev, [drag.key]: drag.width }));
-    }
-  };
-
-  // Double-click: back to the column's default width.
-  const resetWidth = (key) =>
-    setWidths((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)));
-
-  // Arrow keys on a focused handle: 10px at a time.
-  const nudgeWidth = (e, c) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    e.preventDefault();
-    e.stopPropagation();
-    const step = e.key === 'ArrowRight' ? KEY_STEP_W : -KEY_STEP_W;
-    setWidths((prev) => ({ ...prev, [c.key]: clampWidth((prev[c.key] ?? c.width) + step) }));
-  };
-
-  const resizeHandle = (c) => (
-    <Box
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={`Resize ${c.label}`}
-      aria-valuenow={widthOf(c)}
-      aria-valuemin={MIN_COL_W}
-      aria-valuemax={MAX_COL_W}
-      tabIndex={0}
-      title="Drag to resize · double-click to reset"
-      draggable={false}
-      onPointerDown={(e) => startResize(e, c)}
-      onPointerMove={moveResize}
-      onPointerUp={endResize}
-      onPointerCancel={endResize}
-      // Swallow the click the resize ends with, so it doesn't sort the column.
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => {
-        e.stopPropagation();
-        resetWidth(c.key);
-      }}
-      onDragStart={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-      }}
-      onKeyDown={(e) => nudgeWidth(e, c)}
-      sx={resizeHandleSx}
-    />
+  const optionLabels = useMemo(
+    () => SHEET_COLUMNS.flatMap((c) => (extras.options[c.sheetColumn] || []).map((o) => o.label)),
+    [extras.options]
   );
+  const [chipWidths, chipSizer] = useChipWidths(optionLabels);
+  const fitWidths = useMemo(() => {
+    const fitted = {};
+    SHEET_COLUMNS.forEach((c) => {
+      let widest = 0;
+      rows.forEach((r) => {
+        const picked = r[c.key];
+        if (!picked.length) return;
+        const chips = picked.reduce((sum, o) => sum + (chipWidths.get(o.label) ?? 0), 0);
+        widest = Math.max(widest, chips + CHIP_GAP * (picked.length - 1));
+      });
+      if (widest) {
+        fitted[c.key] = Math.min(MAX_FIT_W, Math.max(c.width, Math.ceil(widest) + CELL_PX * 2));
+      }
+    });
+    return fitted;
+  }, [rows, chipWidths]);
+  const defaultWidthOf = (c) => fitWidths[c.key] ?? c.width;
+  const widthOf = (c) => widths[c.key] ?? defaultWidthOf(c);
+  const chipsThatFit = (picked, column) => {
+    const room = widthOf(column) - CELL_PX * 2;
+    let used = 0;
+    for (let i = 0; i < picked.length; i += 1) {
+      const next = used + (i ? CHIP_GAP : 0) + (chipWidths.get(picked[i].label) ?? 0);
+      const reserve = i < picked.length - 1 ? CHIP_GAP + MORE_W : 0;
+      if (next + reserve > room) return Math.max(1, i);
+      used = next;
+    }
+    return picked.length;
+  };
+
+  const { tableRef, resizeRef, resizeHandle } = useColumnResize({
+    widthOf,
+    defaultWidthOf,
+    setWidths,
+  });
 
   // Built-in columns, then the campaign's custom columns.
   const allColumns = useMemo(() => [...COLUMNS, ...custom.columns], [custom.columns]);
@@ -1043,45 +836,18 @@ export default function MasterlistSheetView({
     [orderedColumns, hidden]
   );
 
-  const endDrag = () => {
-    setDragKey(null);
-    setOverKey(null);
-  };
-
-  const headerDragProps = (key) => ({
-    draggable: true,
-    onDragStart: (e) => {
-      // Resizing from the header's edge, not moving the column.
-      if (resizeRef.current) {
-        e.preventDefault();
-        return;
-      }
-      e.dataTransfer.effectAllowed = 'move';
-      // Firefox needs data set for the drag to start
-      e.dataTransfer.setData('text/plain', key);
-      setDragKey(key);
-    },
-    onDragOver: (e) => {
-      if (!dragKey) return;
-      e.preventDefault();
-      if (overKey !== key) setOverKey(key);
-    },
-    onDrop: (e) => {
-      e.preventDefault();
-      if (dragKey) moveColumn(dragKey, key);
-      endDrag();
-    },
-    onDragEnd: endDrag,
+  const { dragKey, headerDragProps, dropIndicator } = useColumnDrag({
+    order: effectiveOrder,
+    onMove: moveColumn,
+    resizeRef,
   });
 
-  // Blue line on the side the dragged column will land.
-  const dropIndicator = (key) => {
-    if (!dragKey || overKey !== key || dragKey === key) return {};
-    const movingRight = effectiveOrder.indexOf(dragKey) < effectiveOrder.indexOf(key);
-    return movingRight
-      ? { boxShadow: `inset -3px 0 0 ${BLUE}` }
-      : { boxShadow: `inset 3px 0 0 ${BLUE}` };
-  };
+  const canReorderGroups = isAdmin;
+  const groupDrag = useColumnDrag({
+    order: groupOrder,
+    onMove: (from, to) => setGroupOrder((prev) => moveKey(prev, from, to)),
+    vertical: true,
+  });
 
   // Filters: { columnKey: [values] }. A row must match one of the picked values in every column.
   const [filters, setFilters] = useState({});
@@ -1112,6 +878,7 @@ export default function MasterlistSheetView({
         label: value,
         color: r.statusColor,
       })),
+      type: choicesFromRows(rows, 'type', (value) => ({ value, label: value, color: '#8E8E93' })),
       outreach: withNotSet(OUTREACH_STATUS_OPTIONS),
       platform: choicesFromRows(rows, 'platform', (value) => ({
         value,
@@ -1152,35 +919,6 @@ export default function MasterlistSheetView({
   // Funnel menu opened from one column's header: { key, anchor }.
   const [columnFilter, setColumnFilter] = useState(null);
 
-  const renderFilterChoices = (group) =>
-    group.choices.map((choice) => (
-      <MenuItem
-        key={`${group.key}-${choice.value}`}
-        dense
-        onClick={() => toggleFilter(group.key, choice.value)}
-      >
-        <Checkbox
-          size="small"
-          checked={(filters[group.key] || []).includes(choice.value)}
-          icon={<SquareCheckIcon />}
-          checkedIcon={<SquareCheckIcon checked />}
-          sx={{ p: 0.5, mr: 1 }}
-        />
-        <Box
-          component="span"
-          sx={{
-            width: 8,
-            height: 8,
-            borderRadius: '50%',
-            bgcolor: choice.color,
-            mr: 1,
-            flexShrink: 0,
-          }}
-        />
-        <ListItemText primary={choice.label} primaryTypographyProps={{ fontSize: 13 }} />
-      </MenuItem>
-    ));
-
   // The input updates on every keystroke; filtering the (possibly large) list follows just after,
   // as lower-priority work, so typing never waits on the table.
   const deferredSearch = useDeferredValue(search);
@@ -1205,6 +943,9 @@ export default function MasterlistSheetView({
     // columns, each option a multi-select cell has. null: the column is gone (deleted by
     // someone), so its filter no longer applies.
     const rowFilterValues = (key, r) => {
+      if (key === 'angle' || key === 'recipe') {
+        return r[key].length ? r[key].map((o) => o.id) : [NOT_SET];
+      }
       if (!isFieldKey(key)) return [filterValue(key, r)];
       const field = fieldById.get(fieldIdOf(key));
       if (!field) return null;
@@ -1321,17 +1062,29 @@ export default function MasterlistSheetView({
 
   const sections = useMemo(() => {
     if (!grouped) return [{ key: 'all', label: null, rows: sorted }];
-    return STATUS_GROUPS.map((g) => ({
-      key: g.key,
-      label: g.label,
-      rows: sorted.filter((r) => r.group === g.key),
-    })).filter((s) => s.rows.length);
-  }, [sorted, grouped]);
+    const groups = canReorderGroups
+      ? groupOrder.map((key) => STATUS_GROUPS.find((g) => g.key === key))
+      : STATUS_GROUPS;
+    return groups
+      .map((g) => ({
+        key: g.key,
+        label: g.label,
+        rows: sorted.filter((r) => r.group === g.key),
+      }))
+      .filter((s) => s.rows.length);
+  }, [sorted, grouped, canReorderGroups, groupOrder]);
 
   // Big sheets: draw the first rows, then more as the bottom scrolls into view. Counts, totals,
   // search and filters always cover every creator; only drawing is deferred.
   const [renderLimit, setRenderLimit] = useState(RENDER_PAGE);
   const scrollBoxRef = useRef(null);
+  const [scrollBoxEl, setScrollBoxEl] = useState(null);
+  const setScrollBox = useCallback((el) => {
+    scrollBoxRef.current = el;
+    setScrollBoxEl(el);
+  }, []);
+  const summaryBarRef = useRef(null);
+  useFitTableHeight(scrollBoxEl, summaryBarRef);
   const visibleRowCount = sections.reduce(
     (n, s) => n + (!profileQuery && s.label && collapsed.includes(s.key) ? 0 : s.rows.length),
     0
@@ -1366,6 +1119,8 @@ export default function MasterlistSheetView({
     () => filtered.reduce((sum, r) => sum + (Number(r.credits) || 0), 0),
     [filtered]
   );
+
+  useSyncCampaignCredits(isPublic ? null : campaign, campaignMutate);
 
   const summary = useMemo(() => {
     const confirmed = rows.filter((r) => r.group === 'confirmed');
@@ -1417,9 +1172,7 @@ export default function MasterlistSheetView({
     }
   }, [rows, campaignMutate, queryClient, campaign?.id]);
   const { enabled: guestMetricsEnabled } = useGuestMetricsDecision();
-  const [addOpen, setAddOpen] = useState(false);
   const [platformOpen, setPlatformOpen] = useState(false);
-  const [guestOpen, setGuestOpen] = useState(false);
 
   // Same refresh the master list does after adding creators.
   const handleCreatorsAdded = () => {
@@ -1429,11 +1182,7 @@ export default function MasterlistSheetView({
     queryClient.invalidateQueries({ queryKey: ['agreements', campaign?.id] });
   };
 
-  const handleCreatorTypeSelect = (type) => {
-    setAddOpen(false);
-    if (type === 'platform') setPlatformOpen(true);
-    if (type === 'non-platform') setGuestOpen(true);
-  };
+  const openAddCreators = () => setPlatformOpen(true);
 
   const handleOutreach = async (pitchId, value) => {
     try {
@@ -1510,6 +1259,18 @@ export default function MasterlistSheetView({
             {r.statusLabel.toUpperCase()}
           </StatusChip>
         );
+      case 'type':
+        if (!r.typeLabel) return <Empty />;
+        return (
+          <>
+            {r.typeLabel}
+            {r.typeDetail && (
+              <Box component="span" sx={{ color: MUTED, ml: 0.5 }}>
+                {r.typeDetail}
+              </Box>
+            )}
+          </>
+        );
       case 'outreach':
         // Shortlist-only rows have no pitch record to save a status on.
         return r.pitch._isShortlistedOnly ? (
@@ -1568,10 +1329,12 @@ export default function MasterlistSheetView({
         const column = COLUMNS.find((c) => c.key === key);
         return (
           <SheetOptionCell
-            option={r[key]}
+            label={column.label}
+            values={r[key]}
+            limit={chipsThatFit(r[key], column)}
             options={extras.options[column.sheetColumn] || []}
             canEdit={canEditSheet}
-            onChange={(optionId) => handleSheetValue(r, column.sheetColumn, optionId)}
+            onChange={(optionIds) => handleSheetValues(r, column.sheetColumn, optionIds)}
             onManage={() => setManagingColumn(column)}
           />
         );
@@ -1638,6 +1401,9 @@ export default function MasterlistSheetView({
       publicLink,
       fieldById,
       canEditFields,
+      chipWidths,
+      widths,
+      fitWidths,
     ]
   );
 
@@ -1647,11 +1413,7 @@ export default function MasterlistSheetView({
   };
 
   if (isLoading) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
-        <CircularProgress />
-      </Box>
-    );
+    return <MasterlistSheetSkeleton campaignId={campaign?.id} />;
   }
 
   if (isError) {
@@ -1672,12 +1434,17 @@ export default function MasterlistSheetView({
   return (
     <Stack spacing={1.5}>
       <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
-        <SheetSearch onSearch={setSearch} inputRef={searchInputRef} />
+        <SheetSearch
+          onSearch={setSearch}
+          inputRef={searchInputRef}
+          placeholder="Search or paste a profile link"
+          ariaLabel="Search creators, or paste a profile link"
+        />
         {/* Totals are in the bar at the bottom of the page; this pushes the buttons right. */}
         <Box sx={{ flex: 1 }} />
         {canEditSheet && (
           <Button
-            onClick={() => setAddOpen(true)}
+            onClick={openAddCreators}
             startIcon={<Iconify icon="fluent:people-add-28-filled" width={16} />}
             sx={toolbarButtonSx}
           >
@@ -1743,26 +1510,16 @@ export default function MasterlistSheetView({
       </Stack>
 
       {/* Filter for a single column, opened from the funnel in its header */}
-      <Menu
-        anchorEl={columnFilter?.anchor}
-        open={Boolean(columnFilter && filterGroupByKey[columnFilter.key])}
+      {chipSizer}
+      <SheetFilterMenu
+        anchorEl={columnFilter && filterGroupByKey[columnFilter.key] ? columnFilter.anchor : null}
+        choices={filterGroupByKey[columnFilter?.key]?.choices ?? []}
+        chips={CHIP_FILTERS.includes(columnFilter?.key)}
+        selected={filters[columnFilter?.key] || []}
+        onToggle={(value) => toggleFilter(columnFilter.key, value)}
+        onClear={() => setFilters((prev) => ({ ...prev, [columnFilter.key]: [] }))}
         onClose={() => setColumnFilter(null)}
-        slotProps={{ paper: { sx: { maxHeight: 420, minWidth: 200 } } }}
-      >
-        {columnFilter &&
-          filterGroupByKey[columnFilter.key] && [
-            ...renderFilterChoices(filterGroupByKey[columnFilter.key]),
-            <MenuItem
-              key="clear"
-              dense
-              disabled={!filters[columnFilter.key]?.length}
-              onClick={() => setFilters((prev) => ({ ...prev, [columnFilter.key]: [] }))}
-              sx={{ borderTop: `1px solid ${BORDER}`, mt: 0.5, pt: 1, fontSize: 13, color: BLUE }}
-            >
-              Clear
-            </MenuItem>,
-          ]}
-      </Menu>
+      />
 
       <Menu
         anchorEl={columnsAnchor}
@@ -1892,15 +1649,13 @@ export default function MasterlistSheetView({
       </Menu>
 
       <Box
-        ref={scrollBoxRef}
+        ref={setScrollBox}
         onScroll={hasMoreRows ? handleSheetScroll : undefined}
         sx={{
           border: `1px solid ${BORDER}`,
           borderRadius: 1,
           overflow: 'auto',
-          // A sideways trackpad swipe that reaches the edge stays in the sheet, instead of the
-          // browser taking it as Back and leaving the campaign. Vertical still hands off to the page.
-          overscrollBehaviorX: 'contain',
+          overscrollBehavior: 'contain',
           maxHeight: 'calc(100vh - 240px)',
           bgcolor: '#FFFFFF',
         }}
@@ -2063,7 +1818,16 @@ export default function MasterlistSheetView({
                       component="tr"
                       onClick={() => toggleSection(section.key)}
                       aria-expanded={!isCollapsed}
-                      sx={{ cursor: 'pointer', '&:hover td': { bgcolor: '#F2F2F2' } }}
+                      {...(canReorderGroups && {
+                        ...groupDrag.headerDragProps(section.key),
+                        title: 'Click to minimize · drag to move the group',
+                      })}
+                      sx={{
+                        cursor: 'pointer',
+                        opacity: groupDrag.dragKey === section.key ? 0.5 : 1,
+                        '&:hover td': { bgcolor: '#F2F2F2' },
+                        '& td': groupDrag.dropIndicator(section.key),
+                      }}
                     >
                       <Box
                         component="td"
@@ -2145,7 +1909,7 @@ export default function MasterlistSheetView({
                   {profileQuery ? (
                     <ProfileNotFound
                       query={profileQuery}
-                      onAdd={canEditSheet ? () => setAddOpen(true) : undefined}
+                      onAdd={canEditSheet ? openAddCreators : undefined}
                     />
                   ) : (
                     emptyMessage
@@ -2190,13 +1954,14 @@ export default function MasterlistSheetView({
         summary={{
           total: summary.total,
           confirmed: summary.confirmed,
-          credits: summary.credits,
+          credits: campaign?.creditsUtilized ?? summary.credits,
           creditsTotal: campaign?.campaignCredits ?? null,
         }}
         tiers={showTierCounts ? tierCounts : NO_TIERS}
         activeTiers={filters.tier || []}
         noTierValue={NOT_SET}
         onToggleTier={(value) => toggleFilter('tier', value)}
+        barRef={summaryBarRef}
       />
 
       {notes.enabled && (
@@ -2298,44 +2063,16 @@ export default function MasterlistSheetView({
         </>
       )}
 
-      {/* Add creators: same chooser and dialogs as the Creator Master List tab (admins only) */}
       {canEditSheet && (
-        <>
-          <AddCreatorModal
-            open={addOpen}
-            onClose={() => setAddOpen(false)}
-            onSelect={handleCreatorTypeSelect}
-            campaign={campaign}
-          />
-
-          <PlatformCreatorModal
-            open={platformOpen}
-            onClose={() => setPlatformOpen(false)}
-            campaign={campaign}
-            pitches={rows.map((r) => r.pitch)}
-            // Same flag as the guest flow; the extraction endpoints 404 when it is off.
-            scrapeEnabled={guestMetricsEnabled}
-            onUpdated={handleCreatorsAdded}
-          />
-
-          {guestMetricsEnabled ? (
-            <AutomaticCreatorScrapeDialog
-              open={guestOpen}
-              onClose={() => setGuestOpen(false)}
-              campaign={campaign}
-              campaignId={campaign?.id}
-              onUpdated={handleCreatorsAdded}
-            />
-          ) : (
-            <NonPlatformCreatorFormDialog
-              open={guestOpen}
-              onClose={() => setGuestOpen(false)}
-              campaign={campaign}
-              campaignId={campaign?.id}
-              onUpdated={handleCreatorsAdded}
-            />
-          )}
-        </>
+        <AddCreatorsDialog
+          open={platformOpen}
+          onClose={() => setPlatformOpen(false)}
+          campaign={campaign}
+          pitches={rows.map((r) => r.pitch)}
+          scrapeEnabled={guestMetricsEnabled}
+          allowGuests
+          onUpdated={handleCreatorsAdded}
+        />
       )}
 
       {/* Public link: its page renders its own decision popup */}

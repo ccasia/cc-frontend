@@ -1,7 +1,10 @@
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 import { createPortal } from 'react-dom';
 
-import { Box, Stack, Divider, Tooltip, ButtonBase, Typography } from '@mui/material';
+import { Box, Stack, Divider, Popover, ButtonBase, Typography } from '@mui/material';
+
+import { useBlockSwipeBack } from 'src/hooks/use-block-swipe-back';
 
 import { useMainContext } from 'src/layouts/dashboard/hooks/dsahboard-context';
 
@@ -10,18 +13,6 @@ import Iconify from 'src/components/iconify';
 const BLUE = '#1340FF';
 const MUTED = '#8e8e93';
 const TEXT = '#221f20';
-
-// Why this differs from the Agreements tab's Credits, which counts agreements already sent.
-const CREDITS_INFO = (
-  <>
-    <strong>Planned credits</strong> of confirmed creators (approved, agreement pending or
-    submitted): videos × credits per video for each.
-    <br />
-    <br />
-    The Agreements tab counts credits from <strong>agreements already sent</strong>, so the two can
-    differ until every confirmed creator&apos;s agreement has gone out.
-  </>
-);
 
 // Same look as the Agreements tab's summary bar (campaign-agreements.jsx).
 const BAR_SX = {
@@ -75,35 +66,28 @@ const Value = ({ children }) => (
 Value.propTypes = { children: PropTypes.node };
 
 function TierButton({ tier, label, active, onClick }) {
-  const hint = active ? 'Click to stop filtering by it.' : `Click to show only ${label}.`;
   return (
-    <Tooltip
-      title={`${tier.total} on the list · ${tier.confirmed} confirmed. ${hint}`}
-      placement="top"
-      enterDelay={300}
+    <ButtonBase
+      aria-pressed={active}
+      onClick={onClick}
+      sx={{
+        gap: 0.75,
+        px: 1,
+        py: 0.5,
+        borderRadius: 1,
+        border: '1px solid',
+        borderColor: active ? BLUE : 'transparent',
+        bgcolor: active ? 'rgba(19, 64, 255, 0.08)' : 'transparent',
+        '&:hover': { bgcolor: active ? 'rgba(19, 64, 255, 0.12)' : '#F4F4F4' },
+      }}
     >
-      <ButtonBase
-        aria-pressed={active}
-        onClick={onClick}
-        sx={{
-          gap: 0.75,
-          px: 1,
-          py: 0.5,
-          borderRadius: 1,
-          border: '1px solid',
-          borderColor: active ? BLUE : 'transparent',
-          bgcolor: active ? 'rgba(19, 64, 255, 0.08)' : 'transparent',
-          '&:hover': { bgcolor: active ? 'rgba(19, 64, 255, 0.12)' : '#F4F4F4' },
-        }}
-      >
-        <Typography variant="body2" sx={{ color: active ? BLUE : MUTED, fontWeight: 500 }}>
-          {label}
-        </Typography>
-        <Typography variant="body2" sx={{ color: active ? BLUE : TEXT, fontWeight: 700 }}>
-          {tier.total}
-        </Typography>
-      </ButtonBase>
-    </Tooltip>
+      <Typography variant="body2" sx={{ color: active ? BLUE : MUTED, fontWeight: 500 }}>
+        {label}
+      </Typography>
+      <Typography variant="body2" sx={{ color: active ? BLUE : TEXT, fontWeight: 700 }}>
+        {tier.total}
+      </Typography>
+    </ButtonBase>
   );
 }
 
@@ -125,10 +109,28 @@ export default function SheetSummaryBar({
   activeTiers,
   noTierValue,
   onToggleTier,
+  barRef,
 }) {
   const mainRef = useMainContext()?.mainRef;
   const container = mainRef?.current?.parentElement;
   const { total, confirmed, credits, creditsTotal } = summary;
+  const [moreAnchor, setMoreAnchor] = useState(null);
+  useBlockSwipeBack(Boolean(moreAnchor));
+
+  const tierLabel = (tier) => (tier.value === noTierValue ? 'No tier' : tier.value);
+  const activeLabels = tiers.filter((tier) => activeTiers.includes(tier.value)).map(tierLabel);
+  let tiersSummary = null;
+  if (activeLabels.length === 1) [tiersSummary] = activeLabels;
+  else if (activeLabels.length > 1) tiersSummary = `${activeLabels.length} selected`;
+  const renderTier = (tier) => (
+    <TierButton
+      key={tier.value}
+      tier={tier}
+      label={tierLabel(tier)}
+      active={activeTiers.includes(tier.value)}
+      onClick={() => onToggleTier(tier.value)}
+    />
+  );
 
   const content = (
     <Stack
@@ -150,7 +152,7 @@ export default function SheetSummaryBar({
       </Stat>
 
       <Stack direction="row" alignItems="center" spacing={0.5}>
-        <Stat icon="mdi:star-four-points-outline" label="Credits">
+        <Stat icon="mdi:star-four-points-outline" label="Approved Credits">
           <Value>{creditsTotal != null ? `${credits}/${creditsTotal}` : credits}</Value>
           {creditsTotal != null && (
             <Typography
@@ -164,48 +166,80 @@ export default function SheetSummaryBar({
             </Typography>
           )}
         </Stat>
-        <Tooltip title={CREDITS_INFO} placement="top" arrow>
-          <Box
-            component="span"
-            role="img"
-            tabIndex={0}
-            aria-label="How these credits differ from the Agreements tab"
-            sx={{
-              display: 'inline-flex',
-              color: MUTED,
-              cursor: 'help',
-              outline: 'none',
-              '&:hover, &:focus-visible': { color: TEXT },
-            }}
-          >
-            <Iconify icon="eva:info-outline" width={16} />
-          </Box>
-        </Tooltip>
       </Stack>
 
       {tiers.length > 0 && (
         <Stack direction="row" alignItems="center" spacing={0.75} useFlexGap flexWrap="wrap">
-          <Tooltip title="Rejected and withdrawn creators aren't counted" placement="top">
-            <Box>
-              <Stat icon="mdi:layers-triple-outline" label="Tiers" />
-            </Box>
-          </Tooltip>
-          {tiers.map((tier) => (
-            <TierButton
-              key={tier.value}
-              tier={tier}
-              label={tier.value === noTierValue ? 'No tier' : tier.value}
-              active={activeTiers.includes(tier.value)}
-              onClick={() => onToggleTier(tier.value)}
-            />
-          ))}
+          <ButtonBase
+            aria-haspopup="true"
+            aria-expanded={Boolean(moreAnchor)}
+            onClick={(e) => setMoreAnchor(e.currentTarget)}
+            sx={{
+              px: 1,
+              py: 0.5,
+              borderRadius: 1,
+              border: '1px solid',
+              borderColor: tiersSummary ? BLUE : 'transparent',
+              bgcolor: tiersSummary ? 'rgba(19, 64, 255, 0.08)' : 'transparent',
+              '&:hover': { bgcolor: tiersSummary ? 'rgba(19, 64, 255, 0.12)' : '#F4F4F4' },
+            }}
+          >
+            <Stat icon="mdi:layers-triple-outline" label="Tiers">
+              <Typography
+                variant="body2"
+                sx={{ color: tiersSummary ? BLUE : TEXT, fontWeight: 700 }}
+              >
+                {tiersSummary ?? 'All'}
+              </Typography>
+              <Iconify
+                icon="eva:chevron-up-fill"
+                width={16}
+                sx={{ color: tiersSummary ? BLUE : MUTED }}
+              />
+            </Stat>
+          </ButtonBase>
+          <Popover
+            open={Boolean(moreAnchor)}
+            anchorEl={moreAnchor}
+            onClose={() => setMoreAnchor(null)}
+            anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+            transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+            slotProps={{
+              paper: {
+                sx: {
+                  mb: 1,
+                  p: 1,
+                  maxHeight: '50vh',
+                  boxShadow: '0px 4px 16px rgba(0, 0, 0, 0.12)',
+                  borderRadius: 1.5,
+                },
+              },
+            }}
+          >
+            <Typography sx={{ fontSize: 12, fontWeight: 600, color: MUTED, px: 1, pb: 0.5 }}>
+              Tiers
+            </Typography>
+            <Stack
+              sx={{
+                minWidth: 120,
+                '& > *': { justifyContent: 'space-between', width: '100%', gap: 3 },
+              }}
+            >
+              {tiers.map(renderTier)}
+            </Stack>
+          </Popover>
         </Stack>
       )}
     </Stack>
   );
 
   if (!container) return <Box sx={{ py: 0.5 }}>{content}</Box>;
-  return createPortal(<Box sx={BAR_SX}>{content}</Box>, container);
+  return createPortal(
+    <Box ref={barRef} sx={BAR_SX}>
+      {content}
+    </Box>,
+    container
+  );
 }
 
 SheetSummaryBar.propTypes = {
@@ -223,4 +257,5 @@ SheetSummaryBar.propTypes = {
   /** The value standing for "no tier". */
   noTierValue: PropTypes.string.isRequired,
   onToggleTier: PropTypes.func.isRequired,
+  barRef: PropTypes.object,
 };

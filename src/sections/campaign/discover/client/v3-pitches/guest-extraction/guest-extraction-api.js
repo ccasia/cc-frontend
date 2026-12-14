@@ -53,10 +53,10 @@ export async function listResumableExtractions(campaignId) {
   return data.extractions ?? [];
 }
 
-export async function saveGuestCreators({ campaignId, guestCreators, idempotencyKey }) {
+export async function saveGuestCreators({ campaignId, guestCreators, idempotencyKey, action }) {
   const { data } = await axiosInstance.post(
     '/api/campaign/v3/shortlistCreator/guest',
-    { campaignId, guestCreators },
+    { campaignId, guestCreators, ...(action ? { action } : {}) },
     { headers: { 'Idempotency-Key': idempotencyKey } }
   );
   return data;
