@@ -107,17 +107,20 @@ const getSnapshotFollowerCount = (record, platform) =>
     ? toFollowerCount(record?.followerCount)
     : 0;
 
+export const getShortlistRecord = (agreement) =>
+  agreement?.shortlistedCreator || agreement?.user?.shortlisted?.[0];
+
 const getPitchRecord = (campaign, agreement) =>
   campaign?.pitch?.find((p) => p.userId === agreement?.user?.id);
 
 export const getAgreedPlatform = (campaign, agreement) =>
-  agreement?.shortlistedCreator?.selectedPlatform ||
+  getShortlistRecord(agreement)?.selectedPlatform ||
   getPitchRecord(campaign, agreement)?.selectedPlatform ||
   'instagram';
 
 export const getFollowerCountByPlatform = (campaign, agreement, platform) => {
   const agreedFollowerCount =
-    getSnapshotFollowerCount(agreement?.shortlistedCreator, platform) ||
+    getSnapshotFollowerCount(getShortlistRecord(agreement), platform) ||
     getSnapshotFollowerCount(getPitchRecord(campaign, agreement), platform);
 
   if (agreedFollowerCount > 0) return agreedFollowerCount;
@@ -427,7 +430,7 @@ const CAgreement = ({ agreement, campaign, index, exclude, availableCredits, err
   const isGuestCreator = agreement?.user?.creator?.isGuest === true;
   const requiresUGCCredits = !isGuestCreator;
 
-  const shortlistedRecord = agreement?.shortlistedCreator;
+  const shortlistedRecord = getShortlistRecord(agreement);
   const agreedPlatform = getAgreedPlatform(campaign, agreement);
 
   // ---- Values from the form (one watch call for all rows) ----

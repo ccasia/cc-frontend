@@ -3,6 +3,8 @@ import { useState, useEffect } from 'react';
 
 import { Box, Popover, CircularProgress } from '@mui/material';
 
+import { useBlockSwipeBack } from 'src/hooks/use-block-swipe-back';
+
 import Iconify from '../iconify';
 import StatusChip from './status-chip';
 
@@ -26,6 +28,7 @@ export default function StatusSelect({
   footer,
 }) {
   const [anchorEl, setAnchorEl] = useState(null);
+  useBlockSwipeBack(Boolean(anchorEl));
   const [isSaving, setIsSaving] = useState(false);
   const [pendingValue, setPendingValue] = useState(null);
 

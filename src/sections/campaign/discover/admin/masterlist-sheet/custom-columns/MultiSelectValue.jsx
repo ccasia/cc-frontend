@@ -4,6 +4,8 @@ import { useSnackbar } from 'notistack';
 
 import { Box, Stack, Tooltip, Popover, ButtonBase, Typography } from '@mui/material';
 
+import { useBlockSwipeBack } from 'src/hooks/use-block-swipe-back';
+
 import Iconify from 'src/components/iconify';
 import { StatusChip } from 'src/components/status-chip';
 
@@ -24,8 +26,8 @@ const POPOVER_PAPER_SX = {
 // How many chips a one-line cell shows before "+N".
 const DENSE_LIMIT = 2;
 
-function Chips({ picked, dense }) {
-  const shown = dense ? picked.slice(0, DENSE_LIMIT) : picked;
+function Chips({ picked, dense, limit = DENSE_LIMIT }) {
+  const shown = dense ? picked.slice(0, limit) : picked;
   const more = picked.length - shown.length;
 
   return (
@@ -45,7 +47,7 @@ function Chips({ picked, dense }) {
       {more > 0 && (
         <Tooltip
           title={picked
-            .slice(DENSE_LIMIT)
+            .slice(limit)
             .map((c) => c.label)
             .join(', ')}
           arrow
@@ -59,15 +61,29 @@ function Chips({ picked, dense }) {
   );
 }
 
-Chips.propTypes = { picked: PropTypes.array.isRequired, dense: PropTypes.bool };
+Chips.propTypes = {
+  picked: PropTypes.array.isRequired,
+  dense: PropTypes.bool,
+  limit: PropTypes.number,
+};
 
 /**
  * A multi-select cell: the picked options as chips, and a popover to tick several. Each tick
  * saves straight away, like the single-select chip does.
  */
-export default function MultiSelectValue({ field, value, disabled, dense, onSave, addLabel }) {
+export default function MultiSelectValue({
+  field,
+  value,
+  disabled,
+  dense,
+  onSave,
+  addLabel,
+  footer,
+  limit,
+}) {
   const { enqueueSnackbar } = useSnackbar();
   const [anchorEl, setAnchorEl] = useState(null);
+  useBlockSwipeBack(Boolean(anchorEl));
   // What's ticked while a save is in flight, so the popover doesn't flicker back.
   const [pending, setPending] = useState(null);
 
@@ -96,7 +112,8 @@ export default function MultiSelectValue({ field, value, disabled, dense, onSave
         )
     );
 
-  if (disabled) return picked.length ? <Chips picked={picked} dense={dense} /> : <EmptyValue />;
+  if (disabled)
+    return picked.length ? <Chips picked={picked} dense={dense} limit={limit} /> : <EmptyValue />;
 
   return (
     <>
@@ -118,7 +135,7 @@ export default function MultiSelectValue({ field, value, disabled, dense, onSave
           '&.Mui-focusVisible': { boxShadow: 'inset 0 0 0 2px #1340FF' },
         }}
       >
-        {picked.length ? <Chips picked={picked} dense={dense} /> : addLabel}
+        {picked.length ? <Chips picked={picked} dense={dense} limit={limit} /> : addLabel}
       </ButtonBase>
 
       <Popover
@@ -183,6 +200,7 @@ export default function MultiSelectValue({ field, value, disabled, dense, onSave
             Clear all
           </ButtonBase>
         )}
+        {footer?.(() => setAnchorEl(null))}
       </Popover>
     </>
   );
@@ -197,4 +215,6 @@ MultiSelectValue.propTypes = {
   onSave: PropTypes.func.isRequired,
   /** What an empty, editable cell shows. */
   addLabel: PropTypes.node,
+  footer: PropTypes.func,
+  limit: PropTypes.number,
 };

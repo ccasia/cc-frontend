@@ -1,6 +1,7 @@
 import { it, vi, expect, describe } from 'vitest';
 
 import {
+  resolveRowTier,
   scrapePlatformOf,
   resolveRowMetrics,
   seedPitchPlatform,
@@ -138,5 +139,26 @@ describe('a Threads pitch', () => {
       otherPlatform: 'tiktok',
       otherPlatformHasData: false,
     });
+  });
+});
+
+describe('resolveRowTier', () => {
+  const tiktokOnlyPitch = {
+    selectedPlatform: null,
+    _creditTier: { name: 'Micro', creditsPerVideo: 2 },
+    user: { creator: { tiktokUser: { follower_count: 12000 } } },
+  };
+
+  it('prices a pitch with no saved platform on the platform the row shows', () => {
+    expect(seedPitchPlatform(tiktokOnlyPitch)).toBe('tiktok');
+    expect(resolveRowTier(tiktokOnlyPitch, {}, [])?.platform).toBe('tiktok');
+  });
+
+  it('keeps the platform saved at shortlisting', () => {
+    const pitch = {
+      ...tiktokOnlyPitch,
+      user: { ...tiktokOnlyPitch.user, shortlisted: [{ selectedPlatform: 'instagram' }] },
+    };
+    expect(resolveRowTier(pitch, {}, [])?.platform).toBe('instagram');
   });
 });

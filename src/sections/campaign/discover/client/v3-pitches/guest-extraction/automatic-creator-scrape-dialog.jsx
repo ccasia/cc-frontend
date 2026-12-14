@@ -60,10 +60,10 @@ export function buildGuestPayload(rows) {
 
 const normalizeLink = (value) => value?.trim().replace(/\/+$/, '');
 
-const normalizeErrorBody = (error) =>
+export const normalizeErrorBody = (error) =>
   error?.response?.data ?? (error && typeof error === 'object' ? error : null);
 
-const rowSaveResult = (rows, payload, body) => {
+export const rowSaveResult = (rows, payload, body) => {
   if (!body?.rejected?.length) return null;
   const rejectedByLink = new Map(
     body.rejected.map((rejected) => [normalizeLink(rejected.profileLink), rejected])
@@ -206,7 +206,8 @@ export default function AutomaticCreatorScrapeDialog({
 
       const uniqueAcceptedRowIds = [...new Set(acceptedRowIds)];
       const errorMessage =
-        firstError || body?.message ||
+        firstError ||
+        body?.message ||
         (uniqueAcceptedRowIds.length > 0 || Object.keys(rejectedByRowId).length > 0
           ? 'Some creators could not be added.'
           : 'Failed to add non-platform creator.');

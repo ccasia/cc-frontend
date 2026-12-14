@@ -48,9 +48,9 @@ import CampaignTabs from '../components/campaign-tabs';
 import { useTabs, setCurrentTab } from '../store/use-tabs';
 import CampaignHeader from '../components/campaign-header';
 import CampaignOverviewClient from '../campaign-overview-client';
+import MasterlistSheetSkeleton from '../components/masterlist-sheet-skeleton';
 import InitialActivateCampaignDialog from '../initial-activate-campaign-dialog';
 import ClientCampaignHeader from '../../client/overview/client-campaign-header';
-import CreatorMasterListSkeleton from '../components/creator-master-list-skeleton';
 import CampaignAgreementsSkeleton from '../components/campaign-agreements-skeleton';
 import ClientCampaignOverview from '../../client/overview/client-campaign-overview';
 import CampaignTabContentSkeleton, {
@@ -257,7 +257,7 @@ const CampaignDetailView = ({
     const tab = linkedTab || currentTab;
     if (tab === 'overview') return <CampaignTabContentSkeleton />;
     if (tab === 'campaign-content') return <PublicCampaignDetailSkeleton />;
-    if (tab === 'pitch') return <CreatorMasterListSkeleton campaignId={id} />;
+    if (tab === 'pitch') return <MasterlistSheetSkeleton campaignId={id} />;
     if (tab === 'agreement') return <CampaignAgreementsSkeleton campaignId={id} />;
     // Its own loading state already shows the real toolbar with loading cards.
     if (tab === 'submissions-v4' && !isClient)

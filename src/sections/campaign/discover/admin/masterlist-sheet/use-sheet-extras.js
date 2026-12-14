@@ -6,6 +6,7 @@ import axiosInstance, { fetcher } from 'src/utils/axios';
 const base = (campaignId) => `/api/campaign/${campaignId}/sheet`;
 
 const EMPTY = { options: {}, values: [], statuses: {} };
+const NO_VALUES = [];
 
 /**
  * Data the sheet needs beyond the pitch list: per-campaign options for Angle / Recipe,
@@ -17,29 +18,37 @@ export default function useSheetExtras(campaignId, preset = null) {
   const data = preset || swr.data || EMPTY;
   const { mutate, isLoading } = swr;
 
-  // valueOf(userId, column) -> option or null
-  const valueOf = useMemo(() => {
-    const optionById = new Map(
-      Object.values(data.options || {})
-        .flat()
-        .map((o) => [o.id, o])
+  const valuesOf = useMemo(() => {
+    const rank = new Map();
+    Object.values(data.options || {}).forEach((list) =>
+      list.forEach((o, index) => rank.set(o.id, { option: o, index }))
     );
-    const map = new Map(
-      (data.values || []).map((v) => [`${v.userId}:${v.column}`, optionById.get(v.optionId)])
+    const map = new Map();
+    (data.values || []).forEach((v) => {
+      const entry = rank.get(v.optionId);
+      if (!entry) return;
+      const key = `${v.userId}:${v.column}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(entry);
+    });
+    map.forEach((list, key) =>
+      map.set(
+        key,
+        list.sort((a, b) => a.index - b.index).map((e) => e.option)
+      )
     );
-    return (userId, column) => map.get(`${userId}:${column}`) ?? null;
+    return (userId, column) => map.get(`${userId}:${column}`) ?? NO_VALUES;
   }, [data]);
 
-  const setValue = useCallback(
-    async (userId, column, optionId) => {
-      // Show the change straight away; the server response replaces it.
+  const setValues = useCallback(
+    async (userId, column, optionIds) => {
       const values = (data.values || []).filter(
         (v) => !(v.userId === userId && v.column === column)
       );
-      if (optionId) values.push({ userId, column, optionId });
+      optionIds.forEach((optionId) => values.push({ userId, column, optionId }));
       await mutate(
         async () => {
-          await axiosInstance.put(`${base(campaignId)}/values`, { userId, column, optionId });
+          await axiosInstance.put(`${base(campaignId)}/values`, { userId, column, optionIds });
           return undefined;
         },
         {
@@ -82,8 +91,8 @@ export default function useSheetExtras(campaignId, preset = null) {
     // Shared empty objects, not `|| {}`: a new object each render would rebuild every row.
     options: data.options || EMPTY.options,
     statuses: data.statuses || EMPTY.statuses,
-    valueOf,
-    setValue,
+    valuesOf,
+    setValues,
     createOption,
     updateOption,
     deleteOption,

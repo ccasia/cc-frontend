@@ -428,6 +428,7 @@ export function creatorRowReducer(state, action) {
               canonicalProfileKey: action.canonicalProfileKey,
               platform: action.platform,
               linkError: null,
+              ...(action.manual ? { entryMode: ENTRY_MODE.MANUAL } : {}),
             }
           : {
               ...row,

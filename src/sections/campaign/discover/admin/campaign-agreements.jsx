@@ -6,13 +6,11 @@ import { createPortal } from 'react-dom';
 import { useForm } from 'react-hook-form';
 import { enqueueSnackbar } from 'notistack';
 import { useNavigate, useLocation } from 'react-router';
-import { memo, useMemo, useState, useEffect, useCallback } from 'react';
+import { memo, useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
-import { alpha } from '@mui/system';
 import { LoadingButton } from '@mui/lab';
 import {
   Box,
-  Menu,
   Table,
   Stack,
   Button,
@@ -22,18 +20,15 @@ import {
   Divider,
   Checkbox,
   TableRow,
-  MenuItem,
   TableCell,
   TableHead,
   TableBody,
-  TextField,
   IconButton,
   Typography,
   DialogTitle,
   DialogContent,
   DialogActions,
   TableContainer,
-  InputAdornment,
 } from '@mui/material';
 
 import { useBoolean } from 'src/hooks/use-boolean';
@@ -42,6 +37,7 @@ import useSyncCampaignCredits from 'src/hooks/use-sync-campaign-credits';
 import { useGetAgreements } from 'src/hooks/agreement/use-get-agreements';
 
 import { fDate } from 'src/utils/format-time';
+import { titleCaseName } from 'src/utils/format-name';
 import { PLATFORMS } from 'src/utils/platform-metric';
 import { getCurrencyPrefix } from 'src/utils/currency';
 import axiosInstance, { endpoints } from 'src/utils/axios';
@@ -58,7 +54,6 @@ import { useTable } from 'src/components/table';
 import EmptyContent from 'src/components/empty-content';
 import { RHFTextField } from 'src/components/hook-form';
 import ScrollTabs from 'src/components/table/scroll-tabs';
-import SortableHeader from 'src/components/table/sortable-header';
 import FormProvider from 'src/components/hook-form/form-provider';
 import { StatusChip, useOneLineChipWidth } from 'src/components/status-chip';
 
@@ -71,9 +66,20 @@ import ReceiptRequiredToggle from './receipt-required-toggle';
 import SendBulkAgreementModal from './send-bulk-agreement-modal';
 import RegenerateInvoiceDialog from './regenerate-invoice-dialog';
 import usePitchSocket from '../client/v3-pitches/use-pitch-socket';
+import SheetFilterMenu from './masterlist-sheet/sheet-filter-menu';
+import useFitTableHeight from './masterlist-sheet/use-fit-table-height';
 import SendAdditionalAgreementModal from './send-additional-agreement-modal';
-import OutreachFilterMenu, { OUTREACH_NOT_SET } from './outreach-filter-menu';
+import SheetSearch, { useFindShortcut } from './masterlist-sheet/sheet-search';
 import CampaignAgreementsSkeleton from './components/campaign-agreements-skeleton';
+import { SortArrow, HEAD_HOVER, SHEET_HEAD_SX } from './masterlist-sheet/sheet-columns';
+import LinkCreatorDialog from '../client/v3-pitches/guest-creator-modal/LinkCreatorDialog';
+import {
+  lower,
+  rankIn,
+  nextSort,
+  numberOrNull,
+  compareSortValues,
+} from './masterlist-sheet/sheet-sort';
 import {
   useColumnOrder,
   REORDER_TABLE_ATTR,
@@ -96,100 +102,42 @@ const ROUND_LABELS = {
 
 const getRoundLabel = (round) => ROUND_LABELS[round] || `Agreement ${round}`;
 
-const FILTER_PILL_SX = {
-  height: 34,
-  minHeight: 34,
-  padding: '8px 16px',
-  gap: '4px',
-  border: 'none',
-  borderBottom: 'none',
-  borderRadius: '100px',
-  fontFamily: 'Inter Display, Inter, sans-serif',
-  fontWeight: 500,
-  fontSize: 14,
-  lineHeight: '18px',
-  textTransform: 'none',
-  whiteSpace: 'nowrap',
-  minWidth: 'unset',
-  flexShrink: 0,
-  boxShadow: 'none',
-  '& .MuiButton-endIcon': {
-    ml: 0,
-    mr: 0,
-  },
-};
-
-const getFilterPillSx = (isActive) => ({
-  ...FILTER_PILL_SX,
-  bgcolor: isActive ? 'rgba(19, 64, 255, 0.10)' : '#F5F5F5',
-  color: isActive ? '#1340FF' : '#231F20',
-  fontWeight: isActive ? 600 : 500,
-  '&:hover': {
-    bgcolor: isActive ? 'rgba(19, 64, 255, 0.16)' : '#EBEBEB',
-    border: 'none',
-    borderBottom: 'none',
-    boxShadow: 'none',
-  },
-});
-
-function FilterPillEndIcons({ isActive, isOpen, onClear, clearLabel }) {
-  const handleClear = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    onClear();
-  };
-
+function HeaderLabel({ label, sortDir, filterActive, onFilter, justify, children }) {
   return (
-    <Stack direction="row" alignItems="center" spacing={0.25} component="span">
-      {isActive && (
-        <Box
-          component="span"
-          role="button"
-          tabIndex={0}
-          aria-label={clearLabel}
-          onClick={handleClear}
-          onMouseDown={(event) => {
-            event.preventDefault();
-            event.stopPropagation();
+    <Stack direction="row" alignItems="center" justifyContent={justify} spacing={0.5}>
+      <span>{label}</span>
+      {children}
+      {sortDir && <SortArrow dir={sortDir} />}
+      {onFilter && <Box sx={{ flex: 1 }} />}
+      {onFilter && (
+        <IconButton
+          size="small"
+          aria-label={`Filter ${label}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onFilter(e.currentTarget);
           }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' || event.key === ' ') {
-              handleClear(event);
-            }
-          }}
+          onKeyDown={(e) => e.stopPropagation()}
           sx={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: 18,
-            height: 18,
-            borderRadius: '50%',
-            cursor: 'pointer',
-            '&:hover': {
-              bgcolor: 'rgba(19, 64, 255, 0.16)',
-            },
+            p: 0.25,
+            color: filterActive ? '#1340FF' : '#AEAEB2',
+            '&:hover': { color: '#1340FF' },
           }}
         >
-          <Iconify icon="eva:close-fill" width={14} />
-        </Box>
+          <Iconify icon="eva:funnel-fill" width={14} />
+        </IconButton>
       )}
-      <Iconify
-        icon="eva:chevron-down-fill"
-        width={20}
-        sx={{
-          transform: isOpen ? 'rotate(180deg)' : 'none',
-          transition: 'transform 0.2s',
-        }}
-      />
     </Stack>
   );
 }
 
-FilterPillEndIcons.propTypes = {
-  isActive: PropTypes.bool,
-  isOpen: PropTypes.bool,
-  onClear: PropTypes.func.isRequired,
-  clearLabel: PropTypes.string.isRequired,
+HeaderLabel.propTypes = {
+  label: PropTypes.string.isRequired,
+  sortDir: PropTypes.oneOf(['asc', 'desc']),
+  filterActive: PropTypes.bool,
+  onFilter: PropTypes.func,
+  justify: PropTypes.string,
+  children: PropTypes.node,
 };
 
 // Custom checkbox look: white square with a blue border + blue check when checked, plain
@@ -204,16 +152,63 @@ const checkboxIconSx = {
 };
 const uncheckedCheckboxIcon = <Box component="span" sx={checkboxIconSx} />;
 
-const CHECKBOX_CELL_SX = { width: 28, minWidth: 28, pl: 1.5, pr: 0 };
-const INDEX_CELL_SX = { width: 32, minWidth: 32, pl: 0.5, pr: 1.5, textAlign: 'center' };
+const CREATOR_TEXT_MAX_W = { xs: 100, sm: 130, lg: 160, xl: 'none' };
+
+const AGREEMENT_HEAD_SX = { ...SHEET_HEAD_SX, py: 0, px: 2 };
+const HEAD_ROW_SX = { '&:last-of-type .MuiTableCell-root': { borderColor: '#E7E7E7' } };
+
+const CHECKBOX_CELL_SX = { width: 40, minWidth: 40, pl: 1.5, pr: 0 };
+const INDEX_CELL_SX = { width: 44, minWidth: 44, px: 0.5, textAlign: 'center' };
 // Shared by the Status header and body cells: the column's measured width excludes padding, so
 // both must pad the same for the chips to line up and fit.
 const STATUS_CELL_PX = { xs: 0, sm: 2 };
+
+const BULK_ICON_URL = 'url(/assets/icons/overview/group2People.svg) center / contain no-repeat';
+const BULK_ICON_SX = {
+  width: 16,
+  height: 16,
+  bgcolor: 'currentColor',
+  mask: BULK_ICON_URL,
+  WebkitMask: BULK_ICON_URL,
+};
 
 // The actions column is pinned to the right edge; when the table overflows, the other columns
 // scroll sideways underneath it. The shadow shows while there's content hidden beneath it.
 const CTA_CELL_SX = { position: 'sticky', right: 0, zIndex: 1, transition: 'box-shadow 0.2s' };
 const CTA_SHADOW = '-8px 0 8px -8px rgba(0, 0, 0, 0.18)';
+const ROW_HOVER = '#F9FAFF';
+
+const TABLE_SCROLL_SX = {
+  width: '100%',
+  position: 'relative',
+  bgcolor: '#FFFFFF',
+  borderRadius: 1,
+  overflow: 'auto',
+  overscrollBehavior: 'contain',
+  maxHeight: 'calc(100vh - 240px)',
+  '&::-webkit-scrollbar': { width: 8, height: 0 },
+  '&::-webkit-scrollbar-thumb': { bgcolor: 'rgba(0, 0, 0, 0.2)', borderRadius: 4 },
+  '&::-webkit-scrollbar-thumb:hover': { bgcolor: 'rgba(0, 0, 0, 0.35)' },
+  '& thead th': { position: 'sticky', top: 0, zIndex: 2 },
+  '& thead th:last-of-type': { zIndex: 3 },
+};
+
+const PIN_SHADOW = '8px 0 8px -8px rgba(0, 0, 0, 0.18)';
+const PINNED = 'thead th:nth-of-type(-n+3), & tbody > * > td:nth-of-type(-n+3)';
+const PINNED_COLUMNS_SX = {
+  [`& ${PINNED}`]: { position: 'sticky' },
+  '& thead th:nth-of-type(1), & tbody > * > td:nth-of-type(1)': { left: 0 },
+  '& thead th:nth-of-type(2), & tbody > * > td:nth-of-type(2)': { left: 'var(--pin-2, 0px)' },
+  '& thead th:nth-of-type(3), & tbody > * > td:nth-of-type(3)': {
+    left: 'var(--pin-3, 0px)',
+    transition: 'box-shadow 0.2s',
+  },
+  '& thead th:nth-of-type(-n+3)': { zIndex: 3 },
+  '& tbody > * > td:nth-of-type(-n+3)': { zIndex: 1, bgcolor: '#FFFFFF' },
+  '& tbody > *:hover > td:nth-of-type(-n+3)': { bgcolor: ROW_HOVER },
+  '&[data-scrolled-x="true"] thead th:nth-of-type(3), &[data-scrolled-x="true"] tbody > * > td:nth-of-type(3)':
+    { boxShadow: PIN_SHADOW },
+};
 
 const checkedCheckboxIcon = (
   <Box
@@ -291,7 +286,6 @@ const formatAmountsByCurrency = (amountsByCurrency) => {
 const getRowCurrency = (item) =>
   (item?.user?.shortlisted?.[0] || item?.shortlistedCreator)?.currency || 'MYR';
 
-// Guest creators must link a platform account before send; submissions merge by userId.
 // Platform creators often have no AGREEMENT_FORM row until after the agreement is sent (v4 flow).
 const guestNeedsLinkBeforeSend = (item) =>
   item?.user?.creator?.isGuest === true && !item?.submission;
@@ -308,6 +302,29 @@ const getAgreementStatus = (item) => {
   if (item?.isSent) return { text: 'Sent To Creator', color: '#8A5AFE' };
   return { text: 'Pending', color: '#f19f39' };
 };
+
+const NOT_SET = 'NOT_SET';
+const CHIP_FILTERS = ['status', 'outreach'];
+const AGREEMENT_STAGES = [
+  { value: 'pendingAgreement', label: 'Pending Agreement', color: '#f19f39' },
+  { value: 'sentToCreator', label: 'Sent To Creator', color: '#8A5AFE' },
+  { value: 'pendingApproval', label: 'Pending Approval', color: '#FFC702' },
+  { value: 'rejected', label: 'Rejected', color: '#D4321C' },
+  { value: 'approved', label: 'Approved', color: '#1ABF66' },
+];
+const getAgreementStage = (item) => {
+  const status = item?.submission?.status;
+  if (status === 'PENDING_REVIEW') return 'pendingApproval';
+  if (status === 'APPROVED') return 'approved';
+  if (status === 'REJECTED') return 'rejected';
+  return item?.isSent ? 'sentToCreator' : 'pendingAgreement';
+};
+const STAGE_RANK = Object.fromEntries(AGREEMENT_STAGES.map((stage, index) => [stage.value, index]));
+const OUTREACH_ORDER = OUTREACH_STATUS_OPTIONS.map((o) => o.value);
+const OUTREACH_CHOICES = [
+  ...OUTREACH_STATUS_OPTIONS,
+  { value: NOT_SET, label: 'Not set', color: '#C7C7CC' },
+];
 
 // Green above half left, orange at half or less, red at a quarter or less.
 const getRemainingColor = (remaining, total) => {
@@ -338,6 +355,7 @@ function AgreementRowContent({
     handleViewAgreement,
     handleEditAgreement,
     handleSendAgreement,
+    handleLinkCreator,
     handleProfileClick,
     handleOutreachSaved,
     handleApproveAgreement,
@@ -349,7 +367,6 @@ function AgreementRowContent({
 
   // The gap after the fixed index column is its own right padding, so whichever column comes
   // first drops its left padding (Creator, by default).
-  const firstColumnSx = (id) => (id === visibleColumns[0] ? { pl: 0 } : {});
 
   const isAmountValid = !Number.isNaN(
     parseFloat(item?.user?.shortlisted[0]?.amount?.toString()) ||
@@ -359,14 +376,95 @@ function AgreementRowContent({
   const isPendingReview = item?.submission?.status === 'PENDING_REVIEW';
   const rowCategory = isEligibleForAdditional ? 'additional' : 'bulk';
   const isCategoryLocked = selectionCategory && selectionCategory !== rowCategory;
-  const checkboxTooltip = isCategoryLocked
-    ? `Clear your current selection to pick a creator for ${
-        selectionCategory === 'bulk' ? 'a bulk' : 'an additional'
-      } agreement`
-    : '';
+  const needsLink = guestNeedsLinkBeforeSend(item);
+  let checkboxTooltip = '';
+  if (needsLink) checkboxTooltip = 'Link creator before sending agreement';
+  else if (isCategoryLocked) {
+    checkboxTooltip = `Clear your current selection to pick a creator for ${
+      selectionCategory === 'bulk' ? 'a bulk' : 'an additional'
+    } agreement`;
+  }
 
   const product = item?.productSeeding?.length ? item.productSeeding[0] : null;
   const agreementStatus = getAgreementStatus(item);
+
+  const pendingAction = needsLink ? (
+    <Button
+      onClick={(e) => {
+        e.stopPropagation();
+        handleLinkCreator(item);
+      }}
+      disabled={isDisabled}
+      size="small"
+      variant="contained"
+      startIcon={<Iconify icon="mdi:account-plus-outline" width={20} />}
+      sx={{
+        px: 2,
+        py: 2,
+        bgcolor: '#FFFFFF',
+        color: '#1340FF',
+        border: '1.5px solid #E7E7E7',
+        borderBottom: '3px solid #E7E7E7',
+        fontSize: '0.85rem',
+        fontWeight: 600,
+        textTransform: 'none',
+        whiteSpace: 'nowrap',
+        boxShadow: 'none',
+        '&:hover': { bgcolor: '#F5F5F5', boxShadow: 'none' },
+        '&.Mui-disabled': {
+          bgcolor: '#FFFFFF',
+          color: 'rgba(19, 64, 255, 0.5)',
+          cursor: 'not-allowed',
+          pointerEvents: 'auto',
+        },
+      }}
+    >
+      Link Creator
+    </Button>
+  ) : (
+    <Button
+      onClick={(e) => {
+        e.stopPropagation();
+        handleEditAgreement(item);
+      }}
+      disabled={isDisabled}
+      size="small"
+      variant="contained"
+      startIcon={
+        <Iconify
+          icon="bx:send"
+          sx={{
+            color: '#fff',
+          }}
+        />
+      }
+      sx={{
+        px: 2,
+        py: 2,
+        bgcolor: '#1340FF',
+        color: '#ffffff',
+        border: '1.5px solid #1340FF',
+        borderBottom: '3px solid',
+        borderBottomColor: '#00000073',
+        fontSize: '0.85rem',
+        fontWeight: 600,
+        textTransform: 'none',
+        whiteSpace: 'nowrap',
+        '&:hover': {
+          bgcolor: '#0a2dd9',
+        },
+        '&.Mui-disabled': {
+          bgcolor: 'rgba(19, 64, 255, 0.5)',
+          border: '1px solid rgba(19, 64, 255, 0.5)',
+          color: '#ffffff',
+          cursor: 'not-allowed',
+          pointerEvents: 'auto',
+        },
+      }}
+    >
+      Send Agreement
+    </Button>
+  );
 
   const displayValue = () => {
     if (item.isSeeding) {
@@ -398,13 +496,13 @@ function AgreementRowContent({
     switch (id) {
       case 'creator':
         return (
-          <TableCell key={id} data-column={id} sx={firstColumnSx(id)}>
+          <TableCell key={id} data-column={id}>
             <Stack direction="row" alignItems="center" spacing={{ xs: 1 }}>
               <Box
                 sx={{
                   position: 'relative',
-                  width: { xs: 32, sm: 40 },
-                  height: { xs: 32, sm: 40 },
+                  width: 32,
+                  height: 32,
                 }}
               >
                 <Avatar
@@ -418,21 +516,25 @@ function AgreementRowContent({
                     boxShadow: (theme) => theme.customShadows.z8,
                   }}
                 >
-                  {item?.user?.name?.charAt(0).toUpperCase()}
+                  {titleCaseName(item?.user?.name).charAt(0)}
                 </Avatar>
               </Box>
 
-              <Stack spacing={0.5} flex={1}>
-                <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Stack flex={1} minWidth={0} sx={{ maxWidth: CREATOR_TEXT_MAX_W }}>
+                <Stack direction="row" alignItems="center" spacing={0.5} minWidth={0}>
                   <Typography
                     variant="body2"
+                    noWrap
+                    title={titleCaseName(item?.user?.name)}
                     onClick={() => handleProfileClick(item)}
                     sx={{
+                      fontWeight: 600,
+                      lineHeight: 1.35,
                       cursor: 'pointer',
                       '&:hover': { textDecoration: 'underline', color: '#1340FF' },
                     }}
                   >
-                    {item?.user?.name}
+                    {titleCaseName(item?.user?.name)}
                   </Typography>
                   {item?.isSeeding && (
                     <Tooltip title="Seeding agreement" arrow>
@@ -446,7 +548,12 @@ function AgreementRowContent({
                   )}
                 </Stack>
                 {!item?.user?.email?.endsWith('@tempmail.com') && (
-                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                  <Typography
+                    variant="caption"
+                    noWrap
+                    title={item?.user?.email}
+                    sx={{ display: 'block', color: 'text.secondary', lineHeight: 1.35 }}
+                  >
                     {item?.user?.email}
                   </Typography>
                 )}
@@ -465,9 +572,7 @@ function AgreementRowContent({
             data-column={id}
             sx={{
               width: { xs: 90, sm: 'auto' },
-              py: { xs: 0.5, sm: 1 },
               px: { xs: 1, sm: 2 },
-              ...firstColumnSx(id),
             }}
           >
             {tierData ? (
@@ -484,15 +589,15 @@ function AgreementRowContent({
                       flexShrink: 0,
                     }}
                   />
-                  <Typography fontSize={13.5} whiteSpace="nowrap">
+                  <Typography variant="body2" sx={{ lineHeight: 1.35, whiteSpace: 'nowrap' }}>
                     {tierData.name}
                   </Typography>
                 </Stack>
                 <Typography
-                  variant="body2"
-                  fontSize={13.5}
+                  variant="caption"
                   sx={{
-                    color: '#8e8e93',
+                    color: 'text.secondary',
+                    lineHeight: 1.35,
                     display: 'block',
                     whiteSpace: 'nowrap',
                   }}
@@ -502,7 +607,7 @@ function AgreementRowContent({
                 </Typography>
               </Stack>
             ) : (
-              <Typography fontSize={13.5}>-</Typography>
+              <Typography variant="body2">-</Typography>
             )}
           </TableCell>
         );
@@ -510,7 +615,7 @@ function AgreementRowContent({
 
       case 'outreach':
         return (
-          <TableCell key={id} data-column={id} sx={firstColumnSx(id)}>
+          <TableCell key={id} data-column={id}>
             <AgreementOutreachCell
               agreement={item}
               disabled={isDisabled}
@@ -521,7 +626,7 @@ function AgreementRowContent({
 
       case 'status':
         return (
-          <TableCell key={id} data-column={id} sx={{ px: STATUS_CELL_PX, ...firstColumnSx(id) }}>
+          <TableCell key={id} data-column={id} sx={{ px: STATUS_CELL_PX }}>
             <StatusChip wrap color={agreementStatus.color}>
               {agreementStatus.text}
             </StatusChip>
@@ -536,7 +641,6 @@ function AgreementRowContent({
             sx={{
               width: { xs: '20%', sm: 'auto' },
               whiteSpace: 'nowrap',
-              ...firstColumnSx(id),
             }}
           >
             <AgreementBudgetCell
@@ -557,7 +661,6 @@ function AgreementRowContent({
             sx={{
               width: { xs: '20%', sm: 'auto' },
               whiteSpace: 'nowrap',
-              ...firstColumnSx(id),
             }}
           >
             {displayValue()}
@@ -576,7 +679,7 @@ function AgreementRowContent({
               : '';
 
         return (
-          <TableCell key={id} data-column={id} sx={firstColumnSx(id)}>
+          <TableCell key={id} data-column={id}>
             {/* A flex box, not inline content, so the toggle isn't sat on a text
                 baseline and centres exactly in both directions */}
             <Box sx={{ display: 'flex', justifyContent: 'center' }}>
@@ -603,11 +706,7 @@ function AgreementRowContent({
   return (
     <TableRow
       sx={{
-        '&:hover': {
-          bgcolor: alpha('#CCC', 0.1),
-          // The pinned cell is opaque, so it takes the same tint as a solid colour
-          '& .cta-cell': { bgcolor: '#FAFAFA' },
-        },
+        '&:hover': { bgcolor: ROW_HOVER, '& .cta-cell': { bgcolor: ROW_HOVER } },
       }}
       component="div"
     >
@@ -618,7 +717,7 @@ function AgreementRowContent({
               icon={uncheckedCheckboxIcon}
               checkedIcon={checkedCheckboxIcon}
               checked={isSelected}
-              disabled={isDisabled || isCategoryLocked}
+              disabled={isDisabled || isCategoryLocked || needsLink}
               onChange={() => {
                 onToggleSelect(item.userId);
               }}
@@ -652,58 +751,7 @@ function AgreementRowContent({
             )}
 
             {!item.isSent ? (
-              // For pending (not sent) agreements, show Send Agreement button
-              <Tooltip
-                title={
-                  guestNeedsLinkBeforeSend(item) ? 'Link creator before sending agreement' : ''
-                }
-                arrow
-              >
-                <span>
-                  <Button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleEditAgreement(item);
-                    }}
-                    disabled={isDisabled || guestNeedsLinkBeforeSend(item)}
-                    size="small"
-                    variant="contained"
-                    startIcon={
-                      <Iconify
-                        icon="bx:send"
-                        sx={{
-                          color: '#fff',
-                        }}
-                      />
-                    }
-                    sx={{
-                      px: 2,
-                      py: 2,
-                      bgcolor: '#1340FF',
-                      color: '#ffffff',
-                      border: '1.5px solid #1340FF',
-                      borderBottom: '3px solid',
-                      borderBottomColor: '#00000073',
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      textTransform: 'none',
-                      whiteSpace: 'nowrap',
-                      '&:hover': {
-                        bgcolor: '#0a2dd9',
-                      },
-                      '&.Mui-disabled': {
-                        bgcolor: 'rgba(19, 64, 255, 0.5)',
-                        border: '1px solid rgba(19, 64, 255, 0.5)',
-                        color: '#ffffff',
-                        cursor: 'not-allowed',
-                        pointerEvents: 'auto',
-                      },
-                    }}
-                  >
-                    Send Agreement
-                  </Button>
-                </span>
-              </Tooltip>
+              pendingAction
             ) : (
               // For sent agreements, show Edit Amount and action buttons
               <>
@@ -842,17 +890,19 @@ function AgreementRowContent({
               <Iconify icon="hugeicons:view" />
             </IconButton>
             <IconButton
-              color="warning"
+              color={needsLink ? 'primary' : 'warning'}
+              aria-label={needsLink ? 'Link creator' : 'Edit agreement'}
               onClick={(e) => {
                 e.stopPropagation();
-                handleEditAgreement(item);
+                if (needsLink) handleLinkCreator(item);
+                else handleEditAgreement(item);
               }}
               disabled={isDisabled}
               sx={{
                 '&.Mui-disabled': { cursor: 'not-allowed', pointerEvents: 'auto' },
               }}
             >
-              <Iconify icon="iconamoon:edit-light" />
+              <Iconify icon={needsLink ? 'mdi:account-plus-outline' : 'iconamoon:edit-light'} />
             </IconButton>
 
             {isPendingReview ? (
@@ -1316,11 +1366,8 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [selectedFilter, setSelectedFilter] = useState('all');
-  const [agreementFilterAnchorEl, setAgreementFilterAnchorEl] = useState(null);
-  // Multi-select, like the master list's: outreach status values plus OUTREACH_NOT_SET.
-  const [outreachFilter, setOutreachFilter] = useState([]);
-  const [outreachFilterAnchorEl, setOutreachFilterAnchorEl] = useState(null);
+  const [filters, setFilters] = useState({});
+  const [columnFilter, setColumnFilter] = useState(null);
   const [activeRound, setActiveRound] = useState(1);
   const [receiptToggleId, setReceiptToggleId] = useState(null);
   // { item, invoiceNumber, amount, agreementAmount, currency, wasEdited } from the 409 response
@@ -1336,6 +1383,8 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   const [searchQuery, setSearchQuery] = useState(
     () => new URLSearchParams(location.search).get('creator') || ''
   );
+  const searchInputRef = useRef(null);
+  useFindShortcut(searchInputRef);
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -1348,8 +1397,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
 
   const [submissions, setSubmissions] = useState([]);
   const [loadingSubmissions, setLoadingSubmissions] = useState(true);
-  const [sortColumn, setSortColumn] = useState('name'); // 'name', 'date', 'status'
-  const [sortDirection, setSortDirection] = useState('asc'); // 'asc' or 'desc'
+  const [sort, setSort] = useState(null);
 
   const dialog = useBoolean();
   const editDialog = useBoolean();
@@ -1369,23 +1417,34 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   const [tableScrollEl, setTableScrollEl] = useState(null);
   const [isCtaOverlapping, setIsCtaOverlapping] = useState(false);
 
-  const updateCtaOverlap = useCallback(() => {
+  const updateTableScroll = useCallback(() => {
     if (!tableScrollEl) return;
     const { scrollLeft, clientWidth, scrollWidth } = tableScrollEl;
     setIsCtaOverlapping(scrollLeft + clientWidth < scrollWidth - 1);
+    const [first, second] = tableScrollEl.querySelectorAll('thead th');
+    if (first && second) {
+      tableScrollEl.style.setProperty('--pin-2', `${first.offsetWidth}px`);
+      tableScrollEl.style.setProperty('--pin-3', `${first.offsetWidth + second.offsetWidth}px`);
+    }
+    tableScrollEl.dataset.scrolledX = String(scrollLeft > 0);
   }, [tableScrollEl]);
 
   useEffect(() => {
     if (!tableScrollEl) return undefined;
-    updateCtaOverlap();
-    // Re-check when the container resizes or the table's own width changes (rows, filters).
-    const observer = new ResizeObserver(updateCtaOverlap);
+    updateTableScroll();
+    const observer = new ResizeObserver(updateTableScroll);
     observer.observe(tableScrollEl);
     if (tableScrollEl.firstElementChild) observer.observe(tableScrollEl.firstElementChild);
+    [...tableScrollEl.querySelectorAll('thead th')]
+      .slice(0, 2)
+      .forEach((th) => observer.observe(th));
     return () => observer.disconnect();
-  }, [tableScrollEl, updateCtaOverlap]);
+  }, [tableScrollEl, updateTableScroll]);
 
   const ctaShadow = isCtaOverlapping ? CTA_SHADOW : 'none';
+
+  const summaryBarRef = useRef(null);
+  useFitTableHeight(tableScrollEl, summaryBarRef);
 
   // Get tier data for an agreement item
   const getTierDataForItem = useCallback(
@@ -1420,25 +1479,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     [campaign]
   );
 
-  // Handle column sort click
-  const handleColumnSort = (column) => {
-    if (sortColumn === column) {
-      // Same column - toggle direction
-      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-    } else {
-      // New column - set to asc
-      setSortColumn(column);
-      setSortDirection('asc');
-    }
-  };
-
-  // Toggle sort direction (for alphabetical button - legacy)
-  const handleToggleSort = () => {
-    setSortColumn('name');
-    setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
-  };
-
-  // Using shared SortableHeader component from components/table
+  const toggleSort = (key) => setSort((prev) => nextSort(prev, key));
 
   const methods = useForm({
     defaultValues: {
@@ -1597,10 +1638,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       return [];
     }
 
-    return combinedData.filter(
-      (agreement) =>
-        approvedCreatorSet.has(agreement.userId) && !guestNeedsLinkBeforeSend(agreement)
-    );
+    return combinedData.filter((agreement) => approvedCreatorSet.has(agreement.userId));
   }, [combinedData, campaign?.pitch, campaign?.shortlisted]);
 
   // Rounds are independent per creator (not a campaign-wide batch) — a round tab only shows
@@ -1639,39 +1677,16 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   const filteredData = useMemo(() => {
     if (!roundScopedAgreements) return [];
 
-    let result = [];
-
-    if (selectedFilter === 'pendingAgreement') {
-      // Not sent yet
-      result = roundScopedAgreements.filter((item) => !item.isSent);
-    } else if (selectedFilter === 'pendingApproval') {
-      // Sent and waiting for creator to submit (PENDING_REVIEW)
-      result = roundScopedAgreements.filter(
-        (item) => item?.submission?.status === 'PENDING_REVIEW'
-      );
-    } else if (selectedFilter === 'sentToCreator') {
-      // Sent to creator but not yet submitted
-      result = roundScopedAgreements.filter(
-        (item) =>
-          item.isSent &&
-          !['PENDING_REVIEW', 'APPROVED', 'REJECTED'].includes(item?.submission?.status)
-      );
-    } else if (selectedFilter === 'rejected') {
-      // Rejected agreements
-      result = roundScopedAgreements.filter((item) => item?.submission?.status === 'REJECTED');
-    } else if (selectedFilter === 'approved') {
-      // Approved agreements
-      result = roundScopedAgreements.filter((item) => item?.submission?.status === 'APPROVED');
-    } else {
-      // All
-      result = roundScopedAgreements;
-    }
-
-    if (outreachFilter.length > 0) {
-      result = result.filter((item) =>
-        outreachFilter.includes(item.outreachStatus || OUTREACH_NOT_SET)
-      );
-    }
+    const filterValue = {
+      status: getAgreementStage,
+      outreach: (item) => item.outreachStatus || NOT_SET,
+      tier: (item) => getTierDataForItem(item)?.name || NOT_SET,
+    };
+    let result = roundScopedAgreements.filter((item) =>
+      Object.entries(filters).every(
+        ([key, chosen]) => !chosen?.length || chosen.includes(filterValue[key](item))
+      )
+    );
 
     // Search functionality
     if (searchQuery?.trim()) {
@@ -1684,49 +1699,47 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       });
     }
 
-    // Sort by selected column
-    return [...result].sort((a, b) => {
-      let comparison = 0;
+    const byAdded = [...result].sort(
+      (a, b) =>
+        new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime() ||
+        String(a.id).localeCompare(String(b.id))
+    );
+    if (!sort) {
+      return [...byAdded].sort(
+        (a, b) =>
+          STAGE_RANK[getAgreementStage(a)] - STAGE_RANK[getAgreementStage(b)] ||
+          Number(guestNeedsLinkBeforeSend(b)) - Number(guestNeedsLinkBeforeSend(a)) ||
+          compareSortValues(lower(a.user?.name), lower(b.user?.name), 'asc')
+      );
+    }
 
-      switch (sortColumn) {
-        case 'date': {
-          // Sort by issue date (createdAt or updatedAt)
-          const dateA = new Date(a.updatedAt || a.createdAt || 0).getTime();
-          const dateB = new Date(b.updatedAt || b.createdAt || 0).getTime();
-          comparison = dateA - dateB;
-          break;
-        }
-        case 'status': {
-          // Get status priority for sorting
-          const getStatusPriority = (item) => {
-            if (item?.submission?.status === 'PENDING_REVIEW') return 1; // Pending Review first
-            if (item?.submission?.status === 'REJECTED') return 2; // Rejected
-            if (item?.submission?.status === 'APPROVED') return 3; // Approved
-            if (item?.isSent) return 4; // Sent
-            return 5; // Not sent
-          };
-          comparison = getStatusPriority(a) - getStatusPriority(b);
-          break;
-        }
+    const sortValue = (item) => {
+      switch (sort.key) {
         case 'name':
-        default: {
-          const nameA = (a.user?.name || '').toLowerCase();
-          const nameB = (b.user?.name || '').toLowerCase();
-          comparison = nameA.localeCompare(nameB);
-          break;
+          return lower(item.user?.name);
+        case 'status':
+          return STAGE_RANK[getAgreementStage(item)];
+        case 'tier':
+          return numberOrNull(getTierDataForItem(item)?.creditsPerVideo);
+        case 'outreach':
+          return rankIn(OUTREACH_ORDER, item.outreachStatus);
+        case 'budget':
+          return numberOrNull(item.budgetAmount);
+        case 'price': {
+          const shortlisted = item?.user?.shortlisted?.[0] || item?.shortlistedCreator;
+          return numberOrNull(item.amount) ?? numberOrNull(shortlisted?.amount);
         }
+        case 'receipt':
+          return item.isReceiptRequired ? 0 : 1;
+        default:
+          return null;
       }
-
-      return sortDirection === 'asc' ? comparison : -comparison;
-    });
-  }, [
-    selectedFilter,
-    outreachFilter,
-    sortColumn,
-    sortDirection,
-    roundScopedAgreements,
-    searchQuery,
-  ]);
+    };
+    return byAdded
+      .map((item) => ({ item, v: sortValue(item) }))
+      .sort((a, b) => compareSortValues(a.v, b.v, sort.dir))
+      .map(({ item }) => item);
+  }, [filters, sort, roundScopedAgreements, searchQuery, getTierDataForItem]);
 
   const statusLabels = useMemo(
     () => [...new Set(filteredData.map((item) => getAgreementStatus(item).text))],
@@ -1746,32 +1759,39 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
 
   // The gap after the fixed index column is its own right padding, so whichever column comes
   // first drops its left padding (Creator, by default).
-  const firstColumnSx = (id) => (id === visibleColumns[0] ? { pl: 0 } : {});
 
   const renderColumnHeader = (id, dragProps) => {
-    const headerSx = {
-      py: 1,
-      color: '#221f20',
-      fontWeight: 600,
-      bgcolor: '#f5f5f5',
-      whiteSpace: 'nowrap',
+    const headerSx = AGREEMENT_HEAD_SX;
+    const sortableProps = (column) => ({
+      title: 'Click to sort · drag to move',
+      onClick: () => toggleSort(column),
+    });
+    const sortableSx = {
+      cursor: 'pointer',
+      userSelect: 'none',
+      '&:hover': { bgcolor: HEAD_HOVER },
     };
+    const sortDirOf = (column) => (sort?.key === column ? sort.dir : undefined);
+    const filterProps = (key) => ({
+      filterActive: Boolean(filters[key]?.length),
+      onFilter: (anchor) => setColumnFilter({ key, anchor }),
+    });
 
     switch (id) {
       case 'creator':
         return (
           <TableCell
             {...dragProps}
+            {...sortableProps('name')}
             sx={{
               ...headerSx,
-              py: { xs: 0.5, sm: 1 },
+              ...sortableSx,
               px: { xs: 1, sm: 2 },
               width: { xs: '25%', sm: 'auto' },
               minWidth: { xs: 120, sm: 'auto' },
-              ...firstColumnSx(id),
             }}
           >
-            Creator
+            <HeaderLabel label="Creator" sortDir={sortDirOf('name')} />
           </TableCell>
         );
 
@@ -1779,36 +1799,41 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         return (
           <TableCell
             {...dragProps}
+            {...sortableProps('tier')}
             sx={{
               ...headerSx,
-              py: { xs: 0.5, sm: 1 },
+              ...sortableSx,
               px: { xs: 1, sm: 2 },
               width: { xs: 90, sm: 'auto' },
-              fontSize: { xs: '0.75rem', sm: '0.875rem' },
-              ...firstColumnSx(id),
             }}
           >
-            Tier
+            <HeaderLabel label="Tier" sortDir={sortDirOf('tier')} {...filterProps('tier')} />
           </TableCell>
         );
 
       case 'outreach':
         return (
-          <TableCell {...dragProps} sx={{ ...headerSx, ...firstColumnSx(id) }}>
-            Outreach
+          <TableCell
+            {...dragProps}
+            {...sortableProps('outreach')}
+            sx={{ ...headerSx, ...sortableSx }}
+          >
+            <HeaderLabel
+              label="Outreach"
+              sortDir={sortDirOf('outreach')}
+              {...filterProps('outreach')}
+            />
           </TableCell>
         );
 
       case 'status':
         return (
-          <SortableHeader
+          <TableCell
             {...dragProps}
-            column="status"
-            label="Status"
-            sortColumn={sortColumn}
-            sortDirection={sortDirection}
-            onSort={handleColumnSort}
+            {...sortableProps('status')}
             sx={{
+              ...headerSx,
+              ...sortableSx,
               // Exactly the widest status on one line (content-box, so the cell padding matches
               // the body cells'); auto until it's been measured.
               width: {
@@ -1818,9 +1843,10 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
               minWidth: { xs: 90, sm: 'auto' },
               boxSizing: 'content-box',
               px: STATUS_CELL_PX,
-              ...firstColumnSx(id),
             }}
-          />
+          >
+            <HeaderLabel label="Status" sortDir={sortDirOf('status')} {...filterProps('status')} />
+          </TableCell>
         );
 
       case 'budget':
@@ -1828,28 +1854,36 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         return (
           <TableCell
             {...dragProps}
-            sx={{ ...headerSx, width: { xs: '20%', sm: 'auto' }, ...firstColumnSx(id) }}
+            {...sortableProps(id)}
+            sx={{
+              ...headerSx,
+              ...sortableSx,
+              width: { xs: '20%', sm: 'auto' },
+            }}
           >
-            {id === 'budget' ? 'Budget' : 'Price'}
+            <HeaderLabel label={id === 'budget' ? 'Budget' : 'Price'} sortDir={sortDirOf(id)} />
           </TableCell>
         );
 
       case 'receipt':
         return (
-          <TableCell {...dragProps} sx={{ ...headerSx, ...firstColumnSx(id) }}>
-            <Stack direction="row" alignItems="center" justifyContent="center" spacing={0.5}>
-              <span>Receipt</span>
+          <TableCell
+            {...dragProps}
+            {...sortableProps('receipt')}
+            sx={{ ...headerSx, ...sortableSx }}
+          >
+            <HeaderLabel label="Receipt" sortDir={sortDirOf('receipt')} justify="center">
               <Tooltip
                 arrow
                 title="When on, the creator uploads reimbursement receipts. The invoice is generated only after the video(s) and every receipt are approved, with each receipt as its own line."
               >
                 <Iconify
                   icon="mdi:help-circle-outline"
-                  width={16}
-                  sx={{ color: '#8E8E93', cursor: 'help' }}
+                  width={14}
+                  sx={{ color: '#8E8E93', cursor: 'help', flexShrink: 0 }}
                 />
               </Tooltip>
-            </Stack>
+            </HeaderLabel>
           </TableCell>
         );
 
@@ -2059,12 +2093,20 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     [setSelected]
   );
 
+  const [linkItem, setLinkItem] = useState(null);
+  const handleLinkCreator = useCallback((item) => setLinkItem(item), []);
+  const handleCreatorLinked = useCallback(async () => {
+    await Promise.all([mutateAgreements(), fetchSubmissions()]);
+    campaignMutate?.();
+  }, [mutateAgreements, fetchSubmissions, campaignMutate]);
+
   const rowActions = useMemo(
     () => ({
       getTierDataForItem,
       handleViewAgreement,
       handleEditAgreement,
       handleSendAgreement,
+      handleLinkCreator,
       handleProfileClick,
       handleOutreachSaved,
       handleApproveAgreement,
@@ -2078,6 +2120,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       handleViewAgreement,
       handleEditAgreement,
       handleSendAgreement,
+      handleLinkCreator,
       handleProfileClick,
       handleOutreachSaved,
       handleApproveAgreement,
@@ -2125,104 +2168,32 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   );
   const isDisabled = propIsDisabled || financeDisabled;
 
-  // Calculate filter counts
-  const filterCounts = useMemo(() => {
-    if (!roundScopedAgreements) {
-      return {
-        all: 0,
-        pendingAgreement: 0,
-        pendingApproval: 0,
-        sentToCreator: 0,
-        rejected: 0,
-        approved: 0,
-      };
-    }
-
+  const filterChoices = useMemo(() => {
+    const tiers = [
+      ...new Set(
+        roundScopedAgreements.map((item) => getTierDataForItem(item)?.name).filter(Boolean)
+      ),
+    ];
     return {
-      all: roundScopedAgreements.length,
-      pendingAgreement: roundScopedAgreements.filter((item) => !item.isSent).length,
-      pendingApproval: roundScopedAgreements.filter(
-        (item) => item?.submission?.status === 'PENDING_REVIEW'
-      ).length,
-      sentToCreator: roundScopedAgreements.filter(
-        (item) =>
-          item.isSent &&
-          !['PENDING_REVIEW', 'APPROVED', 'REJECTED'].includes(item?.submission?.status)
-      ).length,
-      rejected: roundScopedAgreements.filter((item) => item?.submission?.status === 'REJECTED')
-        .length,
-      approved: roundScopedAgreements.filter((item) => item?.submission?.status === 'APPROVED')
-        .length,
+      status: AGREEMENT_STAGES,
+      outreach: OUTREACH_CHOICES,
+      tier: [
+        ...tiers.map((name) => ({ value: name, label: name, color: '#8E8E93' })),
+        { value: NOT_SET, label: 'Not set', color: '#C7C7CC' },
+      ],
     };
-  }, [roundScopedAgreements]);
+  }, [roundScopedAgreements, getTierDataForItem]);
 
-  const agreementStatusOptions = useMemo(
-    () => [
-      { value: 'all', label: 'All' },
-      {
-        value: 'pendingAgreement',
-        label: `Pending Agreement (${filterCounts.pendingAgreement})`,
-      },
-      {
-        value: 'pendingApproval',
-        label: `Pending Approval (${filterCounts.pendingApproval})`,
-      },
-      {
-        value: 'sentToCreator',
-        label: `Sent To Creator (${filterCounts.sentToCreator})`,
-      },
-      { value: 'rejected', label: `Rejected (${filterCounts.rejected})` },
-      { value: 'approved', label: `Approved (${filterCounts.approved})` },
-    ],
-    [filterCounts]
-  );
-
-  const isAgreementFilterActive = selectedFilter !== 'all';
-  const agreementFilterLabel = isAgreementFilterActive
-    ? agreementStatusOptions.find((option) => option.value === selectedFilter)?.label ||
-      'Agreement Status'
-    : 'Agreement Status';
-
-  const handleAgreementFilterClick = (event) => {
-    setAgreementFilterAnchorEl(event.currentTarget);
-  };
-
-  const handleAgreementFilterClose = () => {
-    setAgreementFilterAnchorEl(null);
-  };
-
-  const handleAgreementFilterSelect = (value) => {
-    setSelectedFilter(value);
-    setAgreementFilterAnchorEl(null);
-  };
-
-  const handleAgreementFilterClear = () => {
-    setSelectedFilter('all');
-    setAgreementFilterAnchorEl(null);
-  };
-
-  const isOutreachFilterActive = outreachFilter.length > 0;
-  let outreachFilterLabel = 'Outreach Status';
-  if (outreachFilter.length > 1) {
-    outreachFilterLabel = `Outreach Status (${outreachFilter.length})`;
-  } else if (outreachFilter[0] === OUTREACH_NOT_SET) {
-    outreachFilterLabel = 'Not Set';
-  } else if (outreachFilter.length === 1) {
-    outreachFilterLabel =
-      OUTREACH_STATUS_OPTIONS.find((option) => option.value === outreachFilter[0])?.label ||
-      outreachFilterLabel;
-  }
-
-  const handleOutreachFilterToggle = (value) => {
-    setOutreachFilter((prev) =>
-      prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value]
-    );
-  };
-
-  const handleOutreachFilterClear = () => {
-    setOutreachFilter([]);
-    setOutreachFilterAnchorEl(null);
-  };
+  const isTableFilterActive = Object.values(filters).some((chosen) => chosen?.length);
+  const clearTableFilters = () => setFilters({});
+  const toggleFilter = (key, value) =>
+    setFilters((prev) => {
+      const current = prev[key] || [];
+      const next = current.includes(value)
+        ? current.filter((v) => v !== value)
+        : [...current, value];
+      return { ...prev, [key]: next };
+    });
 
   // Eligible for an additional agreement: this round has already been sent to the creator.
   const eligibleForAdditionalIds = useMemo(
@@ -2232,7 +2203,12 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
 
   // Eligible for a bulk (first) agreement: this round hasn't been sent yet.
   const eligibleForBulkIds = useMemo(
-    () => new Set(filteredData.filter((item) => !item.isSent).map((item) => item.userId)),
+    () =>
+      new Set(
+        filteredData
+          .filter((item) => !item.isSent && !guestNeedsLinkBeforeSend(item))
+          .map((item) => item.userId)
+      ),
     [filteredData]
   );
 
@@ -2265,7 +2241,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
 
   return (
     <Box>
-      <Stack direction="column" spacing={2}>
+      <Stack direction="column" spacing={1.5}>
         {roundsAvailable.length > 1 && (
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
@@ -2286,416 +2262,158 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         )}
 
         <Stack
-          direction="column"
-          spacing={{ xs: 1, sm: 1.5 }}
-          justifyContent="flex-start"
-          sx={{ mb: 1 }}
+          direction={{ xs: 'column', sm: 'row' }}
+          alignItems={{ sm: 'center' }}
+          justifyContent="space-between"
+          spacing={1.5}
         >
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            sx={{ width: '100%' }}
-            alignItems={{ sm: 'center' }}
-            justifyContent="space-between"
-            alignSelf="start"
-            spacing={2}
-            mb={0.5}
-          >
-            <Stack
-              direction={{ xs: 'column', sm: 'row' }}
-              spacing={2}
-              alignItems={{ sm: 'center' }}
-            >
-              <TextField
-                placeholder="Search creators..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                sx={{
-                  width: { xs: '100%', sm: 300 },
-                  '& .MuiOutlinedInput-root': {
-                    bgcolor: '#FFFFFF',
-                    border: '1.5px solid #e7e7e7',
-                    borderBottom: '3px solid #e7e7e7',
-                    borderRadius: 1.15,
-                    height: 44,
-                    fontSize: '0.85rem',
-                    '& fieldset': {
-                      border: 'none',
-                    },
-                    '&.Mui-focused': {
-                      border: '1.5px solid #e7e7e7',
-                      borderBottom: '3px solid #e7e7e7',
-                    },
-                  },
-                  '& .MuiOutlinedInput-input': {
-                    py: 1.25,
-                    px: 0,
-                    color: '#637381',
+          <SheetSearch
+            onSearch={setSearchQuery}
+            inputRef={searchInputRef}
+            initialValue={searchQuery}
+            placeholder="Search creators"
+          />
+
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
+            {table.selected.length > 0 && (
+              <Stack direction="row" alignItems="center" spacing={1.5}>
+                <Typography
+                  variant="body2"
+                  sx={{ color: '#221f20', fontWeight: 600, whiteSpace: 'nowrap' }}
+                >
+                  {table.selected.length} Creator{table.selected.length !== 1 ? 's' : ''} Selected
+                </Typography>
+                <Typography
+                  component="button"
+                  type="button"
+                  onClick={() => table.setSelected([])}
+                  sx={{
+                    border: 'none',
+                    bgcolor: 'transparent',
+                    cursor: 'pointer',
+                    p: 0,
+                    color: '#1340FF',
                     fontWeight: 600,
-                    '&::placeholder': {
-                      color: '#637381',
-                      opacity: 1,
-                      fontWeight: 400,
-                    },
-                  },
-                }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <Iconify icon="eva:search-fill" width={18} sx={{ color: '#637381' }} />
-                    </InputAdornment>
-                  ),
-                }}
-              />
-
-              {/* Alphabetical Sort Button */}
-              <Button
-                onClick={handleToggleSort}
-                endIcon={
-                  <Stack direction="row" alignItems="center" spacing={0.5}>
-                    {sortDirection === 'asc' ? (
-                      <Stack direction="column" alignItems="center" spacing={0}>
-                        <Typography
-                          variant="caption"
-                          sx={{ lineHeight: 1, fontSize: '10px', fontWeight: 700 }}
-                        >
-                          A
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          sx={{ lineHeight: 1, fontSize: '10px', fontWeight: 400 }}
-                        >
-                          Z
-                        </Typography>
-                      </Stack>
-                    ) : (
-                      <Stack direction="column" alignItems="center" spacing={0}>
-                        <Typography
-                          variant="caption"
-                          sx={{ lineHeight: 1, fontSize: '10px', fontWeight: 400 }}
-                        >
-                          Z
-                        </Typography>
-                        <Typography
-                          variant="caption"
-                          sx={{ lineHeight: 1, fontSize: '10px', fontWeight: 700 }}
-                        >
-                          A
-                        </Typography>
-                      </Stack>
-                    )}
-                    <Iconify
-                      icon={
-                        sortDirection === 'asc'
-                          ? 'eva:arrow-downward-fill'
-                          : 'eva:arrow-upward-fill'
-                      }
-                      width={12}
-                    />
-                  </Stack>
-                }
-                sx={{
-                  px: 1.5,
-                  py: 0.75,
-                  height: '42px',
-                  color: '#637381',
-                  fontWeight: 600,
-                  fontSize: '0.875rem',
-                  backgroundColor: 'transparent',
-                  border: 'none',
-                  borderRadius: 1,
-                  textTransform: 'none',
-                  whiteSpace: 'nowrap',
-                  boxShadow: 'none',
-                  alignSelf: { xs: 'flex-start', sm: 'center' },
-                  '&:hover': {
-                    backgroundColor: 'transparent',
-                    color: '#221f20',
-                  },
-                }}
-              >
-                Alphabetical
-              </Button>
-              <Button
-                variant="text"
-                disableElevation
-                onClick={(e) => setOutreachFilterAnchorEl(e.currentTarget)}
-                endIcon={
-                  <FilterPillEndIcons
-                    isActive={isOutreachFilterActive}
-                    isOpen={Boolean(outreachFilterAnchorEl)}
-                    onClear={handleOutreachFilterClear}
-                    clearLabel="Clear outreach status filters"
-                  />
-                }
-                sx={getFilterPillSx(isOutreachFilterActive)}
-              >
-                {outreachFilterLabel}
-              </Button>
-              <Button
-                variant="text"
-                disableElevation
-                onClick={handleAgreementFilterClick}
-                endIcon={
-                  <FilterPillEndIcons
-                    isActive={isAgreementFilterActive}
-                    isOpen={Boolean(agreementFilterAnchorEl)}
-                    onClear={handleAgreementFilterClear}
-                    clearLabel="Clear agreement status filters"
-                  />
-                }
-                sx={getFilterPillSx(isAgreementFilterActive)}
-              >
-                {agreementFilterLabel}
-              </Button>
-              <Menu
-                anchorEl={agreementFilterAnchorEl}
-                open={Boolean(agreementFilterAnchorEl)}
-                onClose={handleAgreementFilterClose}
-                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
-                slotProps={{
-                  paper: {
-                    sx: {
-                      mt: 0.5,
-                      minWidth: 200,
-                      p: 0.5,
-                      bgcolor: 'white',
-                      boxShadow: '0px 4px 16px rgba(0, 0, 0, 0.12)',
-                      borderRadius: 1.5,
-                    },
-                  },
-                }}
-              >
-                {agreementStatusOptions.map((option) => (
-                  <MenuItem
-                    key={option.value}
-                    selected={selectedFilter === option.value}
-                    onClick={() => handleAgreementFilterSelect(option.value)}
-                    sx={{
-                      fontFamily: 'Inter Display, Inter, sans-serif',
-                      fontSize: 14,
-                      fontWeight: selectedFilter === option.value ? 600 : 500,
-                      color: '#231F20',
-                      borderRadius: 1,
-                      py: 0.75,
-                    }}
-                  >
-                    {option.label}
-                    {selectedFilter === option.value && (
-                      <Iconify
-                        icon="eva:checkmark-fill"
-                        width={16}
-                        sx={{ ml: 'auto', flexShrink: 0 }}
-                      />
-                    )}
-                  </MenuItem>
-                ))}
-              </Menu>
-              <OutreachFilterMenu
-                anchorEl={outreachFilterAnchorEl}
-                onClose={() => setOutreachFilterAnchorEl(null)}
-                selected={outreachFilter}
-                onToggle={handleOutreachFilterToggle}
-                onClear={handleOutreachFilterClear}
-              />
-            </Stack>
-
-            <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
-              {table.selected.length > 0 && (
-                <Stack direction="row" alignItems="center" spacing={1.5}>
-                  <Typography
-                    variant="body2"
-                    sx={{ color: '#221f20', fontWeight: 600, whiteSpace: 'nowrap' }}
-                  >
-                    {table.selected.length} Creator{table.selected.length !== 1 ? 's' : ''} Selected
-                  </Typography>
-                  <Typography
-                    component="button"
-                    type="button"
-                    onClick={() => table.setSelected([])}
-                    sx={{
-                      border: 'none',
-                      bgcolor: 'transparent',
-                      cursor: 'pointer',
-                      p: 0,
-                      color: '#1340FF',
-                      fontWeight: 600,
-                      fontSize: '0.85rem',
-                      fontFamily: 'inherit',
-                    }}
-                  >
-                    Clear
-                  </Typography>
-                </Stack>
-              )}
-              <Tooltip
-                title={
-                  !isDisabled && selectedBulkCreatorRows.length === 0
-                    ? 'Tick one or more pending creators to send a bulk agreement'
-                    : ''
-                }
-              >
-                <span>
-                  <Button
-                    variant="contained"
-                    disabled={isDisabled || selectedBulkCreatorRows.length === 0}
-                    onClick={sendBulkDialog.onTrue}
-                    sx={{
-                      minWidth: '38px',
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '8px',
-                      pt: '8px',
-                      pr: '12px',
-                      pb: '11px',
-                      pl: '12px',
-                      gap: '4px',
-                      bgcolor: '#FFFFFF',
-                      color: '#1340FF',
-                      border: '1px solid #E7E7E7',
+                    fontSize: '0.85rem',
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  Clear
+                </Typography>
+              </Stack>
+            )}
+            <Tooltip
+              title={
+                !isDisabled && selectedBulkCreatorRows.length === 0
+                  ? 'Tick one or more pending creators to send a bulk agreement'
+                  : ''
+              }
+            >
+              <span>
+                <Button
+                  variant="contained"
+                  disabled={isDisabled || selectedBulkCreatorRows.length === 0}
+                  onClick={sendBulkDialog.onTrue}
+                  sx={{
+                    height: 40,
+                    borderRadius: '8px',
+                    pt: '8px',
+                    pb: '11px',
+                    px: '12px',
+                    gap: '6px',
+                    bgcolor: '#FFFFFF',
+                    color: '#1340FF',
+                    border: '1px solid #E7E7E7',
+                    boxShadow: '0px -3px 0px 0px #E7E7E7 inset',
+                    fontSize: '0.85rem',
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    whiteSpace: 'nowrap',
+                    '&:hover:not(.Mui-disabled)': {
+                      bgcolor: '#F5F7FF',
                       boxShadow: '0px -3px 0px 0px #E7E7E7 inset',
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      textTransform: 'none',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      justifyContent: 'flex-start',
-                      transition:
-                        'width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease',
-                      '&:hover:not(.Mui-disabled)': {
-                        bgcolor: '#F5F7FF',
-                        boxShadow: '0px -3px 0px 0px #E7E7E7 inset',
-                        width: '175px',
-                        '& .send-bulk-label': { opacity: 1, maxWidth: '160px' },
-                      },
-                      '&.Mui-disabled': {
-                        opacity: 1,
-                        color: '#B0B0B1',
-                        border: '1px solid #EDEDED',
-                        boxShadow: 'none',
-                      },
-                    }}
-                  >
-                    <Box
-                      component="img"
-                      src="/assets/icons/overview/group2People.svg"
-                      alt=""
-                      sx={{ width: 16, height: 16, flexShrink: 0 }}
-                    />
-                    <Box
-                      component="span"
-                      className="send-bulk-label"
-                      sx={{
-                        display: 'inline-block',
-                        opacity: 0,
-                        maxWidth: 0,
-                        overflow: 'hidden',
-                        transition:
-                          'opacity 0.25s ease 0.05s, max-width 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-                      }}
-                    >
-                      Send Bulk Agreement
-                    </Box>
-                  </Button>
-                </span>
-              </Tooltip>
-              <Tooltip
-                title={
-                  !isDisabled && selectedCreatorRows.length === 0
-                    ? 'Tick one or more creators who already have an agreement to send an additional round'
-                    : ''
-                }
-              >
-                <span>
-                  <Button
-                    variant="contained"
-                    disabled={isDisabled || selectedCreatorRows.length === 0}
-                    onClick={sendAdditionalDialog.onTrue}
-                    sx={{
-                      minWidth: '38px',
-                      width: '38px',
-                      height: '38px',
-                      borderRadius: '8px',
-                      px: '11px',
-                      gap: '8px',
-                      bgcolor: '#221f20',
+                    },
+                    '&.Mui-disabled': {
+                      opacity: 1,
+                      color: '#B0B0B1',
+                      border: '1px solid #EDEDED',
+                      boxShadow: 'none',
+                    },
+                  }}
+                >
+                  <Box component="span" aria-hidden sx={{ ...BULK_ICON_SX, flexShrink: 0 }} />
+                  Send Bulk Agreement
+                </Button>
+              </span>
+            </Tooltip>
+            <Tooltip
+              title={
+                !isDisabled && selectedCreatorRows.length === 0
+                  ? 'Tick one or more creators who already have an agreement to send an additional round'
+                  : ''
+              }
+            >
+              <span>
+                <Button
+                  variant="contained"
+                  disabled={isDisabled || selectedCreatorRows.length === 0}
+                  onClick={sendAdditionalDialog.onTrue}
+                  sx={{
+                    height: 40,
+                    borderRadius: '8px',
+                    px: '12px',
+                    gap: '8px',
+                    bgcolor: '#221f20',
+                    color: '#fff',
+                    border: '1.5px solid #221f20',
+                    borderBottom: '3px solid #000',
+                    fontSize: '0.85rem',
+                    fontWeight: 600,
+                    textTransform: 'none',
+                    whiteSpace: 'nowrap',
+                    '&:hover:not(.Mui-disabled)': { bgcolor: '#000' },
+                    '&.Mui-disabled': {
+                      opacity: 1,
+                      border: 'none',
                       color: '#fff',
-                      border: '1.5px solid #221f20',
-                      borderBottom: '3px solid #000',
-                      fontSize: '0.85rem',
-                      fontWeight: 600,
-                      textTransform: 'none',
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      justifyContent: 'flex-start',
-                      transition:
-                        'width 0.35s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.2s ease',
-                      '&:hover:not(.Mui-disabled)': {
-                        bgcolor: '#000',
-                        width: '210px',
-                        '& .send-additional-label': { opacity: 1, maxWidth: '200px' },
-                      },
-                      '&.Mui-disabled': {
-                        opacity: 1,
-                        border: 'none',
-                        color: '#fff',
-                        background:
-                          'linear-gradient(0deg, #B0B0B1, #B0B0B1), linear-gradient(0deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.6))',
-                        boxShadow: '0px -3px 0px 0px #0000001A inset',
-                      },
-                    }}
-                  >
-                    <Box
-                      component="img"
-                      src="/assets/additional-ag.svg"
-                      alt=""
-                      sx={{ width: 14, height: 18, flexShrink: 0 }}
-                    />
-                    <Box
-                      component="span"
-                      className="send-additional-label"
-                      sx={{
-                        display: 'inline-block',
-                        opacity: 0,
-                        maxWidth: 0,
-                        overflow: 'hidden',
-                        transition:
-                          'opacity 0.25s ease 0.05s, max-width 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-                      }}
-                    >
-                      Send Additional Agreement
-                    </Box>
-                  </Button>
-                </span>
-              </Tooltip>
-            </Stack>
+                      background:
+                        'linear-gradient(0deg, #B0B0B1, #B0B0B1), linear-gradient(0deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.6))',
+                      boxShadow: '0px -3px 0px 0px #0000001A inset',
+                    },
+                  }}
+                >
+                  <Box
+                    component="img"
+                    src="/assets/additional-ag.svg"
+                    alt=""
+                    sx={{ width: 14, height: 18, flexShrink: 0 }}
+                  />
+                  Send Additional Agreement
+                </Button>
+              </span>
+            </Tooltip>
           </Stack>
         </Stack>
 
-        {!filteredData || filteredData.length < 1 ? (
+        {!roundScopedAgreements.length ? (
           <EmptyContent title="No agreements found" />
         ) : (
           <TableContainer
             ref={setTableScrollEl}
-            onScroll={updateCtaOverlap}
-            sx={{
-              width: '100%',
-              position: 'relative',
-              bgcolor: 'transparent',
-              overflow: 'auto',
-            }}
+            onScroll={updateTableScroll}
+            sx={{ ...TABLE_SCROLL_SX, ...(smUp && PINNED_COLUMNS_SX) }}
           >
             <ColumnReorderProvider columns={visibleColumns} onMove={moveColumn}>
-              <Table size="small" {...{ [REORDER_TABLE_ATTR]: '' }}>
+              <Table
+                size="small"
+                {...{ [REORDER_TABLE_ATTR]: '' }}
+                sx={{ borderCollapse: 'separate', borderSpacing: 0 }}
+              >
                 <TableHead>
-                  <TableRow>
+                  <TableRow sx={HEAD_ROW_SX}>
                     <TableCell
                       padding="checkbox"
-                      sx={{
-                        ...CHECKBOX_CELL_SX,
-                        borderRadius: '10px 0 0 10px',
-                        bgcolor: '#f5f5f5',
-                      }}
+                      sx={{ ...AGREEMENT_HEAD_SX, ...CHECKBOX_CELL_SX, borderRight: 'none' }}
                     >
                       <Checkbox
                         icon={uncheckedCheckboxIcon}
@@ -2720,7 +2438,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
                         sx={{ p: 0 }}
                       />
                     </TableCell>
-                    <TableCell sx={{ ...INDEX_CELL_SX, bgcolor: '#f5f5f5' }} />
+                    <TableCell sx={{ ...AGREEMENT_HEAD_SX, ...INDEX_CELL_SX }}>No.</TableCell>
                     {visibleColumns.map((id) => (
                       <DraggableColumnHeader key={id} id={id}>
                         {(dragProps) => renderColumnHeader(id, dragProps)}
@@ -2728,18 +2446,13 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
                     ))}
                     <TableCell
                       sx={{
+                        ...AGREEMENT_HEAD_SX,
                         ...CTA_CELL_SX,
                         zIndex: 2,
                         boxShadow: ctaShadow,
-                        py: 1,
-                        pr: 1,
-                        color: '#221f20',
-                        fontWeight: 600,
+                        borderRight: 'none',
                         width: { xs: '15%', sm: 'auto' },
                         minWidth: { xs: 70, sm: 'auto' },
-                        borderRadius: '0 10px 10px 0',
-                        bgcolor: '#f5f5f5',
-                        whiteSpace: 'nowrap',
                       }}
                     >
                       Agreement PDF
@@ -2747,6 +2460,25 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
                   </TableRow>
                 </TableHead>
                 <TableBody sx={CONTENT_FADE_IN}>
+                  {!filteredData.length && (
+                    <TableRow>
+                      <TableCell
+                        colSpan={visibleColumns.length + 3}
+                        sx={{ py: 6, textAlign: 'center', color: '#8E8E93', borderBottom: 'none' }}
+                      >
+                        No creators match your search or filters.
+                        {isTableFilterActive && (
+                          <Button
+                            size="small"
+                            onClick={clearTableFilters}
+                            sx={{ ml: 1, color: '#1340FF', fontWeight: 600 }}
+                          >
+                            Clear filters
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )}
                   {filteredData.map((item, index) => (
                     <AgreementRow
                       key={item.id}
@@ -2772,6 +2504,15 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           </TableContainer>
         )}
         {statusSizer}
+        <SheetFilterMenu
+          anchorEl={columnFilter?.anchor ?? null}
+          choices={filterChoices[columnFilter?.key] ?? []}
+          chips={CHIP_FILTERS.includes(columnFilter?.key)}
+          selected={filters[columnFilter?.key] || []}
+          onToggle={(value) => toggleFilter(columnFilter.key, value)}
+          onClear={() => setFilters((prev) => ({ ...prev, [columnFilter.key]: [] }))}
+          onClose={() => setColumnFilter(null)}
+        />
       </Stack>
 
       <AgreementDialog
@@ -2873,6 +2614,22 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         </FormProvider>
       </Dialog>
 
+      <LinkCreatorDialog
+        open={Boolean(linkItem)}
+        campaign={campaign}
+        guest={
+          linkItem
+            ? {
+                userId: linkItem.userId,
+                name: linkItem.user?.name,
+                profileLink: linkItem.user?.creator?.profileLink,
+              }
+            : null
+        }
+        onClose={() => setLinkItem(null)}
+        onLinked={handleCreatorLinked}
+      />
+
       <CampaignAgreementEdit
         dialog={editDialog}
         agreement={selectedAgreement}
@@ -2926,6 +2683,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       {mainRef?.current?.parentElement &&
         createPortal(
           <Box
+            ref={summaryBarRef}
             sx={{
               position: 'absolute',
               bottom: 0,
