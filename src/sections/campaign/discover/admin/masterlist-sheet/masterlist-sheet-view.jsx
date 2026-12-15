@@ -1655,7 +1655,7 @@ export default function MasterlistSheetView({
           border: `1px solid ${BORDER}`,
           borderRadius: 1,
           overflow: 'auto',
-          overscrollBehavior: 'contain',
+          overscrollBehavior: 'none',
           maxHeight: 'calc(100vh - 240px)',
           bgcolor: '#FFFFFF',
         }}
