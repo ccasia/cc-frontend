@@ -35,7 +35,7 @@ export default function GuestCreatorActions({
   const rejectOpen = useGuestCreatorModalStore((s) => s.rejectOpen);
   const rejectionReason = useGuestCreatorModalStore((s) => s.rejectionReason);
 
-  const { selectedCreator } = useLinkOptions(campaign);
+  const { selectedCreator, handleMismatch } = useLinkOptions(campaign);
   const {
     isDirty,
     handleUpdate,
@@ -151,7 +151,8 @@ export default function GuestCreatorActions({
               onClick={handleLinkCreator}
               disabled={submitting || !selectedCreator}
             >
-              {submitting ? spinner : 'Link'}
+              {submitting && spinner}
+              {!submitting && (handleMismatch ? 'Link anyway' : 'Link')}
             </CtaButton>
           </>
         )}
