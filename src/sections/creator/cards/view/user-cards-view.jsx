@@ -43,7 +43,7 @@ export default function UserCardsView() {
         const hasConnectedMedia = hasInstagram || hasTiktok;
         
         // Also apply search filter
-        const matchesSearch = creator.name.toLowerCase().includes(searchTerm.toLowerCase());
+        const matchesSearch = (creator?.name ?? '').toLowerCase().includes(searchTerm.toLowerCase());
         
         return hasConnectedMedia && matchesSearch;
       }) || [],
