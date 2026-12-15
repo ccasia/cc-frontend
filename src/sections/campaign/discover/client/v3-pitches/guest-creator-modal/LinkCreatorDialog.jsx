@@ -24,7 +24,7 @@ import {
 
 export default function LinkCreatorDialog({ open, campaign, guest, onClose, onLinked }) {
   const submitting = useGuestCreatorModalStore((s) => s.submitting);
-  const { selectedCreator } = useLinkOptions(campaign);
+  const { selectedCreator, handleMismatch } = useLinkOptions(campaign);
   const linkCreator = useLinkCreator();
 
   const guestName = guest?.name;
@@ -94,7 +94,8 @@ export default function LinkCreatorDialog({ open, campaign, guest, onClose, onLi
           onClick={handleLink}
           disabled={submitting || !selectedCreator}
         >
-          {submitting ? 'Linking…' : 'Link'}
+          {submitting && 'Linking…'}
+          {!submitting && (handleMismatch ? 'Link anyway' : 'Link')}
         </CtaButton>
       </DialogActions>
     </Dialog>
