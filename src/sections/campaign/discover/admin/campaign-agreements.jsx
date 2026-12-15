@@ -296,6 +296,9 @@ const getRowCurrency = (item) =>
 const guestNeedsLinkBeforeSend = (item) =>
   item?.user?.creator?.isGuest === true && !item?.submission;
 
+const matchesSearch = (item, query) =>
+  (item.user?.name || '').toLowerCase().includes(query) ||
+  (item.user?.email || '').toLowerCase().includes(query);
 const isGuestRow = (item) => item?.user?.creator?.isGuest === true;
 
 const formatCredits = (credits) => `${credits} credit${credits !== 1 ? 's' : ''}`;
@@ -1664,7 +1667,8 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     [pitchApprovedAgreements, activeRound]
   );
 
-  const filteredData = useMemo(() => {
+  // Round + status filters only. The footer totals read this, so searching never changes them.
+  const unsearchedData = useMemo(() => {
     if (!roundScopedAgreements) return [];
 
     let result = [];
@@ -1701,16 +1705,14 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       );
     }
 
-    // Search functionality
-    if (searchQuery?.trim()) {
-      const query = searchQuery.toLowerCase().trim();
-      result = result.filter((item) => {
-        const creatorName = (item.user?.name || '').toLowerCase();
-        const creatorEmail = (item.user?.email || '').toLowerCase();
+    return result;
+  }, [selectedFilter, outreachFilter, roundScopedAgreements]);
 
-        return creatorName.includes(query) || creatorEmail.includes(query);
-      });
-    }
+  const filteredData = useMemo(() => {
+    const query = searchQuery?.trim().toLowerCase();
+    const result = query
+      ? unsearchedData.filter((item) => matchesSearch(item, query))
+      : unsearchedData;
 
     // Sort by selected column
     return [...result].sort((a, b) => {
@@ -1747,14 +1749,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
 
       return sortDirection === 'asc' ? comparison : -comparison;
     });
-  }, [
-    selectedFilter,
-    outreachFilter,
-    sortColumn,
-    sortDirection,
-    roundScopedAgreements,
-    searchQuery,
-  ]);
+  }, [unsearchedData, searchQuery, sortColumn, sortDirection]);
 
   const statusLabels = useMemo(
     () => [...new Set(filteredData.map((item) => getAgreementStatus(item).text))],
@@ -1890,20 +1885,20 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   const campaignBudgetCurrency = campaign?.subscription?.currency ?? 'RM';
 
   const footerTotals = useMemo(() => {
-    const totalCreators = filteredData.length;
+    const totalCreators = unsearchedData.length;
     const amountsByCurrency = {};
     const budgetsByCurrency = {};
     const spendByCurrency = {};
 
-    // Adds up the credits the table lists, so the footer always matches the rows above it.
-    const creditsUsed = filteredData.reduce(
+    // Adds up the credits the table lists, ignoring the search box.
+    const creditsUsed = unsearchedData.reduce(
       (sum, item) => sum + getRowCredits(item, getTierDataForItem(item)),
       0
     );
     const creditsTotal = campaign?.campaignCredits ?? 0;
     const creditsRemaining = Math.max(0, creditsTotal - creditsUsed);
 
-    filteredData.forEach((item) => {
+    unsearchedData.forEach((item) => {
       const shortlisted = item?.user?.shortlisted?.[0] || item?.shortlistedCreator;
       const currency = getRowCurrency(item);
 
@@ -1943,7 +1938,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       budgetRemainingColor: getRemainingColor(budgetRemaining, campaignBudget),
     };
   }, [
-    filteredData,
+    unsearchedData,
     getTierDataForItem,
     campaign?.campaignCredits,
     campaignBudget,
