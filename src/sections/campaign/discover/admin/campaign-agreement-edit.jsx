@@ -5,9 +5,9 @@ import PropTypes from 'prop-types';
 import { pdf } from '@react-pdf/renderer';
 import { enqueueSnackbar } from 'notistack';
 import { SyncLoader } from 'react-spinners';
-import { NumericFormat, removeNumericFormat } from 'react-number-format';
 import { useForm, Controller } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
+import { NumericFormat, removeNumericFormat } from 'react-number-format';
 import React, { useMemo, useState, useEffect, useCallback } from 'react';
 
 import { LoadingButton } from '@mui/lab';
@@ -34,6 +34,7 @@ import { useGetAgreements } from 'src/hooks/agreement/use-get-agreements';
 
 import axiosInstance, { endpoints } from 'src/utils/axios';
 import { PLATFORMS, platformMeta } from 'src/utils/platform-metric';
+import { resolveFollowerReading, describeFollowerSource } from 'src/utils/follower-reading';
 
 import { useAuthContext } from 'src/auth/hooks';
 import AgreementTemplate from 'src/template/agreement';
@@ -75,16 +76,6 @@ const PLATFORM_OPTIONS = [
   { value: 'tiktok', label: 'TikTok', icon: 'ic:baseline-tiktok' },
   { value: 'threads', label: 'Threads', icon: 'ri:threads-line' },
 ];
-
-const toFollowerCount = (value) => {
-  const parsed = parseInt(String(value ?? '').replace(/[^0-9]/g, ''), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-};
-
-const getSnapshotFollowerCount = (record, platform) =>
-  (record?.selectedPlatform || 'instagram') === platform
-    ? toFollowerCount(record?.followerCount)
-    : 0;
 
 const NUMBER_FIELD_SX = {
   mt: 1,
@@ -233,27 +224,20 @@ const CampaignAgreementEdit = ({
 
   const tierData = campaign?.isCreditTier ? getTierData() : null;
 
+  const getFollowerReadingByPlatform = useCallback(
+    (platform) =>
+      resolveFollowerReading({
+        platform,
+        creator: agreement?.user?.creator,
+        shortlist: shortlistedRecord ?? agreement?.user?.shortlisted?.[0],
+        pitch: pitchRecord,
+      }),
+    [agreement?.user?.creator, agreement?.user?.shortlisted, pitchRecord, shortlistedRecord]
+  );
+
   const getFollowerCountByPlatform = useCallback(
-    (platform) => {
-      const agreedFollowerCount =
-        getSnapshotFollowerCount(shortlistedRecord, platform) ||
-        getSnapshotFollowerCount(pitchRecord, platform);
-
-      if (agreedFollowerCount > 0) return agreedFollowerCount;
-
-      const creatorData = agreement?.user?.creator;
-      // Threads has no connected account or manual column: only the snapshot counts.
-      if (!creatorData || platform === 'threads') return 0;
-
-      if (platform === 'tiktok') {
-        return creatorData.tiktokUser?.follower_count || creatorData.manualTiktokFollowerCount || 0;
-      }
-
-      return (
-        creatorData.instagramUser?.followers_count || creatorData.manualInstagramFollowerCount || 0
-      );
-    },
-    [agreement?.user?.creator, pitchRecord, shortlistedRecord]
+    (platform) => getFollowerReadingByPlatform(platform).followerCount,
+    [getFollowerReadingByPlatform]
   );
 
   const getMediaKitFollowerCount = (platform) => {
@@ -348,7 +332,13 @@ const CampaignAgreementEdit = ({
 
   const originalPlatform = agreedPlatform;
   const hasPlatformChanged = selectedPlatform !== originalPlatform;
-  const selectedPlatformFollower = getFollowerCountByPlatform(selectedPlatform);
+  const selectedPlatformReading = getFollowerReadingByPlatform(selectedPlatform);
+  const selectedPlatformFollower = selectedPlatformReading.followerCount;
+  const followerSourceText = describeFollowerSource({
+    ...selectedPlatformReading,
+    platform: selectedPlatform,
+    readings: agreement?.user?.creator?.followerReadings,
+  });
   const mediaKitFollower = getMediaKitFollowerCount(selectedPlatform);
 
   const canEditFollowerCount = isSuperAdmin || selectedPlatformFollower <= 0;
@@ -1149,6 +1139,14 @@ const CampaignAgreementEdit = ({
                   {!canEditFollowerCount && (
                     <Typography variant="caption" sx={{ color: '#637381', px: 0.25 }}>
                       Using the {platformLabel} follower count already on record for this creator.
+                    </Typography>
+                  )}
+                  {followerSourceText && (
+                    <Typography
+                      variant="caption"
+                      sx={{ display: 'block', color: '#637381', px: 0.25 }}
+                    >
+                      Source: {followerSourceText}
                     </Typography>
                   )}
                   {campaign?.isCreditTier && effectiveFollowerCountForTier <= 0 && (
