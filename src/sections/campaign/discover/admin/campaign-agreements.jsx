@@ -296,6 +296,36 @@ const getRowCurrency = (item) =>
 const guestNeedsLinkBeforeSend = (item) =>
   item?.user?.creator?.isGuest === true && !item?.submission;
 
+const isGuestRow = (item) => item?.user?.creator?.isGuest === true;
+
+const formatCredits = (credits) => `${credits} credit${credits !== 1 ? 's' : ''}`;
+
+// Videos this round's agreement covers (the round's own count, else the shortlist's), or null if unset.
+const getRowVideoCount = (item) => {
+  const shortlisted = item?.user?.shortlisted?.[0] || item?.shortlistedCreator;
+  const videos = Number(item?.videoCount ?? shortlisted?.ugcVideos);
+  return videos > 0 ? videos : null;
+};
+
+// Credits a row lists and adds to the footer. Guests never use credits. A row with a tier costs
+// its credits per video (one video until set); any other row costs 1 credit per video it has.
+const getRowCredits = (item, tierData) => {
+  if (isGuestRow(item)) return 0;
+  const videos = getRowVideoCount(item);
+  if (tierData) return tierData.creditsPerVideo * (videos ?? 1);
+  return videos ?? 0;
+};
+
+const getRowCreditsLabel = (item, tierData) => {
+  if (isGuestRow(item)) return tierData ? 'No credits (guest)' : null;
+  if (!tierData) {
+    const credits = getRowCredits(item, tierData);
+    return credits ? formatCredits(credits) : null;
+  }
+  const videos = getRowVideoCount(item);
+  return `${formatCredits(tierData.creditsPerVideo)}${videos > 1 ? ` × ${videos} videos` : ''}`;
+};
+
 // The admin's keyed-in budget can't be edited once the agreement is approved.
 const isBudgetLocked = (item) => item?.submission?.status === 'APPROVED';
 
@@ -458,6 +488,8 @@ function AgreementRowContent({
       case 'tier': {
         const tierData = getTierDataForItem(item);
         const tierPlatform = resolveTierPlatformForDisplay(item, campaign);
+        const creditsLabel = getRowCreditsLabel(item, tierData);
+        const creditsSx = { color: '#8e8e93', display: 'block', whiteSpace: 'nowrap' };
 
         return (
           <TableCell
@@ -488,21 +520,14 @@ function AgreementRowContent({
                     {tierData.name}
                   </Typography>
                 </Stack>
-                <Typography
-                  variant="body2"
-                  fontSize={13.5}
-                  sx={{
-                    color: '#8e8e93',
-                    display: 'block',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {tierData.creditsPerVideo} credit
-                  {tierData.creditsPerVideo !== 1 ? 's' : ''}
+                <Typography variant="body2" fontSize={13.5} sx={creditsSx}>
+                  {creditsLabel}
                 </Typography>
               </Stack>
             ) : (
-              <Typography fontSize={13.5}>-</Typography>
+              <Typography variant="body2" fontSize={13.5} sx={creditsLabel ? creditsSx : undefined}>
+                {creditsLabel || '-'}
+              </Typography>
             )}
           </TableCell>
         );
@@ -1870,7 +1895,11 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     const budgetsByCurrency = {};
     const spendByCurrency = {};
 
-    const creditsUsed = campaign?.creditsUtilized ?? 0;
+    // Adds up the credits the table lists, so the footer always matches the rows above it.
+    const creditsUsed = filteredData.reduce(
+      (sum, item) => sum + getRowCredits(item, getTierDataForItem(item)),
+      0
+    );
     const creditsTotal = campaign?.campaignCredits ?? 0;
     const creditsRemaining = Math.max(0, creditsTotal - creditsUsed);
 
@@ -1915,7 +1944,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     };
   }, [
     filteredData,
-    campaign?.creditsUtilized,
+    getTierDataForItem,
     campaign?.campaignCredits,
     campaignBudget,
     campaignBudgetCurrency,
