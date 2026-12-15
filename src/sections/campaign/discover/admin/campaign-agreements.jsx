@@ -290,6 +290,9 @@ const getRowCurrency = (item) =>
 const guestNeedsLinkBeforeSend = (item) =>
   item?.user?.creator?.isGuest === true && !item?.submission;
 
+const matchesSearch = (item, query) =>
+  (item.user?.name || '').toLowerCase().includes(query) ||
+  (item.user?.email || '').toLowerCase().includes(query);
 const isGuestRow = (item) => item?.user?.creator?.isGuest === true;
 
 const formatCredits = (credits) => `${credits} credit${credits !== 1 ? 's' : ''}`;
@@ -1707,7 +1710,8 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     [pitchApprovedAgreements, activeRound]
   );
 
-  const filteredData = useMemo(() => {
+  // Round + column filters only. The footer totals read this, so searching never changes them.
+  const unsearchedData = useMemo(() => {
     if (!roundScopedAgreements) return [];
 
     const filterValue = {
@@ -1715,22 +1719,18 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       outreach: (item) => item.outreachStatus || NOT_SET,
       tier: (item) => getTierDataForItem(item)?.name || NOT_SET,
     };
-    let result = roundScopedAgreements.filter((item) =>
+    return roundScopedAgreements.filter((item) =>
       Object.entries(filters).every(
         ([key, chosen]) => !chosen?.length || chosen.includes(filterValue[key](item))
       )
     );
+  }, [filters, roundScopedAgreements, getTierDataForItem]);
 
-    // Search functionality
-    if (searchQuery?.trim()) {
-      const query = searchQuery.toLowerCase().trim();
-      result = result.filter((item) => {
-        const creatorName = (item.user?.name || '').toLowerCase();
-        const creatorEmail = (item.user?.email || '').toLowerCase();
-
-        return creatorName.includes(query) || creatorEmail.includes(query);
-      });
-    }
+  const filteredData = useMemo(() => {
+    const query = searchQuery?.trim().toLowerCase();
+    const result = query
+      ? unsearchedData.filter((item) => matchesSearch(item, query))
+      : unsearchedData;
 
     const byAdded = [...result].sort(
       (a, b) =>
@@ -1772,7 +1772,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       .map((item) => ({ item, v: sortValue(item) }))
       .sort((a, b) => compareSortValues(a.v, b.v, sort.dir))
       .map(({ item }) => item);
-  }, [filters, sort, roundScopedAgreements, searchQuery, getTierDataForItem]);
+  }, [unsearchedData, searchQuery, sort, getTierDataForItem]);
 
   const statusLabels = useMemo(
     () => [...new Set(filteredData.map((item) => getAgreementStatus(item).text))],
@@ -1929,20 +1929,20 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   const campaignBudgetCurrency = campaign?.subscription?.currency ?? 'RM';
 
   const footerTotals = useMemo(() => {
-    const totalCreators = filteredData.length;
+    const totalCreators = unsearchedData.length;
     const amountsByCurrency = {};
     const budgetsByCurrency = {};
     const spendByCurrency = {};
 
-    // Adds up the credits the table lists, so the footer always matches the rows above it.
-    const creditsUsed = filteredData.reduce(
+    // Adds up the credits the table lists, ignoring the search box.
+    const creditsUsed = unsearchedData.reduce(
       (sum, item) => sum + getRowCredits(item, getTierDataForItem(item)),
       0
     );
     const creditsTotal = campaign?.campaignCredits ?? 0;
     const creditsRemaining = Math.max(0, creditsTotal - creditsUsed);
 
-    filteredData.forEach((item) => {
+    unsearchedData.forEach((item) => {
       const shortlisted = item?.user?.shortlisted?.[0] || item?.shortlistedCreator;
       const currency = getRowCurrency(item);
 
@@ -1982,7 +1982,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       budgetRemainingColor: getRemainingColor(budgetRemaining, campaignBudget),
     };
   }, [
-    filteredData,
+    unsearchedData,
     getTierDataForItem,
     campaign?.campaignCredits,
     campaignBudget,
