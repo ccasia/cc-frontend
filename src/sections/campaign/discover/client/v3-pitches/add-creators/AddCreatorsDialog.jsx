@@ -138,7 +138,7 @@ export default function AddCreatorsDialog({
   scrapeEnabled,
   allowGuests = false,
 }) {
-  const { data, isLoading } = useGetAllCreators();
+  const { data, isLoading } = useGetAllCreators(open);
   const { enqueueSnackbar } = useSnackbar();
   const { user } = useAuthContext();
   useBlockSwipeBack(open);
