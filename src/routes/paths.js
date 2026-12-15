@@ -32,6 +32,9 @@ export const paths = {
     discoveryTool: {
       root: `${ROOTS.DASHBOARD}/discovery-tool`,
     },
+    sourcingTool: {
+      root: `${ROOTS.DASHBOARD}/sourcing-tool`,
+    },
     demoCampaigns: {
       root: `${ROOTS.DASHBOARD}/demo-campaigns`,
       details: (id) => `${ROOTS.DASHBOARD}/demo-campaigns/${id}`,
