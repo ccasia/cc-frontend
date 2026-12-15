@@ -65,13 +65,14 @@ const Value = ({ children }) => (
 
 Value.propTypes = { children: PropTypes.node };
 
-function TierButton({ tier, label, active, onClick }) {
+function TierButton({ tier, label, active, onClick, fullWidth }) {
   return (
     <ButtonBase
       aria-pressed={active}
       onClick={onClick}
       sx={{
-        gap: 0.75,
+        gap: fullWidth ? 3 : 0.75,
+        ...(fullWidth && { width: '100%', justifyContent: 'space-between' }),
         px: 1,
         py: 0.5,
         borderRadius: 1,
@@ -96,6 +97,7 @@ TierButton.propTypes = {
   label: PropTypes.string.isRequired,
   active: PropTypes.bool,
   onClick: PropTypes.func.isRequired,
+  fullWidth: PropTypes.bool,
 };
 
 /**
@@ -129,6 +131,7 @@ export default function SheetSummaryBar({
       label={tierLabel(tier)}
       active={activeTiers.includes(tier.value)}
       onClick={() => onToggleTier(tier.value)}
+      fullWidth
     />
   );
 
@@ -219,14 +222,7 @@ export default function SheetSummaryBar({
             <Typography sx={{ fontSize: 12, fontWeight: 600, color: MUTED, px: 1, pb: 0.5 }}>
               Tiers
             </Typography>
-            <Stack
-              sx={{
-                minWidth: 120,
-                '& > *': { justifyContent: 'space-between', width: '100%', gap: 3 },
-              }}
-            >
-              {tiers.map(renderTier)}
-            </Stack>
+            <Stack sx={{ minWidth: 120 }}>{tiers.map(renderTier)}</Stack>
           </Popover>
         </Stack>
       )}

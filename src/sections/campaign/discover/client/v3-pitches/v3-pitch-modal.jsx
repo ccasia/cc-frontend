@@ -404,7 +404,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
   };
 
   const handleApprove = () => {
-    if (isAdmin && adminCanDecide(displayStatus)) {
+    if (isAdmin && adminCanDecide(displayStatus, user)) {
       // Explicit action: admin approval is final (forwarding is the Send to Client button).
       // With no client attached, confirm first when the client-campaign toggle looks forgotten
       guard(() =>
@@ -430,7 +430,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
   };
 
   const handleReject = () => {
-    if (isAdmin && adminCanDecide(displayStatus)) {
+    if (isAdmin && adminCanDecide(displayStatus, user)) {
       const actionData = {
         rejectionReason,
         previousStatus: displayStatus === 'MAYBE' ? 'MAYBE' : 'PENDING_REVIEW',
@@ -495,7 +495,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
     const actions = [];
 
     if (isAdmin) {
-      if (adminCanDecide(displayStatus)) {
+      if (adminCanDecide(displayStatus, user)) {
         actions.push(
           {
             label: 'Approve',
