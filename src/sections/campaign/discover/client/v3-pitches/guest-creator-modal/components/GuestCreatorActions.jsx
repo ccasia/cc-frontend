@@ -4,6 +4,8 @@ import { Stack, Tooltip, DialogActions, CircularProgress } from '@mui/material';
 
 import { campaignHasClient } from 'src/utils/campaign-flow';
 
+import { useAuthContext } from 'src/auth/hooks';
+
 import Iconify from 'src/components/iconify';
 import CtaButton from 'src/components/cta-button';
 
@@ -47,7 +49,9 @@ export default function GuestCreatorActions({
   } = useGuestDecisions({ pitch, campaign, selectedCreator, onClose, onSwapped });
 
   const displayStatus = pitch?.displayStatus || pitch?.status;
-  const canDecide = isAdmin && adminCanDecide(displayStatus);
+  const { user } = useAuthContext();
+  const canDecide = isAdmin && adminCanDecide(displayStatus, user);
+  const waitingOnClient = isAdmin && isClientReview(displayStatus) && !canDecide;
   const canSendToClient =
     isAdmin && displayStatus === 'PENDING_REVIEW' && campaignHasClient(campaign);
   const approveHint = isClientReview(displayStatus) ? "Approves on the client's behalf" : '';
@@ -114,7 +118,19 @@ export default function GuestCreatorActions({
           </>
         )}
 
-        {isAdmin && !canDecide && !linkStepOpen && (
+        {waitingOnClient && !linkStepOpen && (
+          <CtaButton
+            variant="white"
+            size="large"
+            color={BLUE}
+            onClick={handleUpdate}
+            disabled={busy || !isDirty}
+          >
+            Save changes
+          </CtaButton>
+        )}
+
+        {isAdmin && !canDecide && !waitingOnClient && !linkStepOpen && (
           <>
             <CtaButton
               variant="white"
