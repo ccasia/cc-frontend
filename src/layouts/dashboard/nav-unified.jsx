@@ -26,10 +26,9 @@ export default function NavUnified({ openNav, onCloseNav }) {
   const settings = useSettingsContext();
   const lgUp = useResponsive('up', 'lg');
   const navData = useNavData();
-  const isNavOpen = localStorage.getItem('isNavOpen');
+
   const [open, setOpen] = useState(false);
 
-  // const isMini = isNavOpen === 'false';
   const isMini = !open;
 
   const logo = (
@@ -40,9 +39,6 @@ export default function NavUnified({ openNav, onCloseNav }) {
         borderRadius: 1,
         width: 40,
         height: 40,
-        // width: isMini ? 50 : 40,
-        // height: isMini ? 50 : 40,
-        // ...(isMini && { my: 2 }),
       }}
     >
       <Box
@@ -229,7 +225,7 @@ export default function NavUnified({ openNav, onCloseNav }) {
           height: 1,
           display: 'flex',
           position: 'fixed',
-          overflow: 'hidden',
+          overflow: 'auto',
           flexDirection: 'column',
           bgcolor: 'background.default',
           zIndex: (theme) => theme.zIndex.appBar + 2,

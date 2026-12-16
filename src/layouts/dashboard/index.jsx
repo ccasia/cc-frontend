@@ -381,6 +381,7 @@ export default function DashboardLayout({ children }) {
           borderRadius: 2,
           my: 'auto',
           overflow: 'hidden',
+          overscrollBehavior: 'none',
           position: 'relative',
           bgcolor: (theme) => theme.palette.background.paper,
         }}
