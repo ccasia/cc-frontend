@@ -29,7 +29,7 @@ export const SHEET_HEAD_SX = {
 export function SortArrow({ dir }) {
   return (
     <Iconify
-      icon={dir === 'asc' ? 'eva:arrow-upward-fill' : 'eva:arrow-downward-fill'}
+      icon={dir === 'asc' ? 'solar:arrow-up-linear' : 'solar:arrow-down-linear'}
       width={14}
       sx={{ color: BLUE, flexShrink: 0 }}
     />

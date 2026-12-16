@@ -76,7 +76,7 @@ const ELLIPSIS_SX = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 
 function AddLabel() {
   return (
     <Stack direction="row" alignItems="center" sx={ADD_SX}>
-      <Iconify icon="eva:plus-fill" width={12} />
+      <Iconify icon="mingcute:add-line" width={12} />
       Add
     </Stack>
   );
@@ -264,7 +264,7 @@ function ValueDisplay({ field, value, dense, full }) {
     return (
       <Stack direction="row" alignItems="center" spacing={0.5} sx={{ minWidth: 0 }}>
         <Iconify
-          icon="solar:document-text-bold"
+          icon="solar:document-text-linear"
           width={14}
           sx={{ color: '#8E8E93', flexShrink: 0 }}
         />
@@ -443,7 +443,7 @@ export default function FieldValue({
               onClick={(e) => e.stopPropagation()}
               sx={{ display: 'inline-flex', color: '#8E8E93', '&:hover': { color: '#1340FF' } }}
             >
-              <Iconify icon="eva:external-link-fill" width={14} />
+              <Iconify icon="solar:square-arrow-right-up-linear" width={14} />
             </Link>
           </Tooltip>
         )}

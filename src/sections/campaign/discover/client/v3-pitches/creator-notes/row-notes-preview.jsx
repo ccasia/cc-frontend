@@ -42,7 +42,7 @@ export default function RowNotesPreview({ summary, onOpen }) {
     return (
       <ButtonBase disableRipple onClick={handleClick} sx={buttonSx}>
         <Iconify icon="solar:document-text-bold" width={14} />
-        {isAdminViewer ? 'Add note' : 'Comment'}
+        {isAdminViewer ? 'Add comment' : 'Comment'}
       </ButtonBase>
     );
   }
@@ -55,7 +55,7 @@ export default function RowNotesPreview({ summary, onOpen }) {
     <ButtonBase
       disableRipple
       onClick={handleClick}
-      aria-label={unread ? `Open notes, ${unread} unread` : 'Open notes'}
+      aria-label={unread ? `Open comments, ${unread} unread` : 'Open comments'}
       sx={buttonSx}
     >
       <Box

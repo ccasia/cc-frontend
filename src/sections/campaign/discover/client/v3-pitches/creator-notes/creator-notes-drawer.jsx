@@ -64,7 +64,7 @@ const TABS = [
   {
     value: NOTE_THREADS.CLIENT,
     label: 'Client',
-    hint: "The client's team. You can read, not post.",
+    hint: "The client's team. Your replies here are visible to them.",
   },
 ];
 
@@ -230,10 +230,10 @@ export default function CreatorNotesDrawer({
   const participants = external ? [] : (thread?.participants ?? []);
   const following = thread?.following ?? true;
   const isMine = (note) => (external ? external.isMine(note) : note.author?.id === user?.id);
-  // Admins read the client thread but can't post, pin or unpin there.
   const isClientThread = !showTabs || tab === NOTE_THREADS.CLIENT;
   const canPost =
     Boolean(external) || (thread?.canPost ?? (!showTabs || tab === NOTE_THREADS.INTERNAL));
+  const canPin = canPost && !(showTabs && tab === NOTE_THREADS.CLIENT);
   // One key per creator and tab: switching tabs jumps, doesn't animate every note in.
   const threadKey = `${creatorId}:${requestedThread ?? 'own'}`;
 
@@ -263,7 +263,8 @@ export default function CreatorNotesDrawer({
   const handlePost = async (body) => {
     try {
       if (external) await external.post(body.text);
-      else await postNote.mutateAsync(body);
+      else
+        await postNote.mutateAsync(requestedThread ? { ...body, thread: requestedThread } : body);
       return true;
     } catch {
       fail('Could not post the note. Try again.');
@@ -361,7 +362,7 @@ export default function CreatorNotesDrawer({
           >
             <Stack direction="row" justifyContent="space-between" alignItems="center">
               <Typography sx={labelSx}>Sidenote · Pinned</Typography>
-              {!external && canPost && (
+              {!external && canPin && (
                 <ButtonBase
                   disableRipple
                   onClick={() => handlePin(pinned, false)}
@@ -402,7 +403,7 @@ export default function CreatorNotesDrawer({
             <NoteItem
               note={note}
               isMine={isMine(note)}
-              onPin={external || !canPost ? null : (n) => handlePin(n, true)}
+              onPin={external || !canPin ? null : (n) => handlePin(n, true)}
             />
           </Box>
         ))}
@@ -519,6 +520,12 @@ export default function CreatorNotesDrawer({
             placeholder: 'Add a comment for your team. Type @ to mention.',
             footnote: 'Cult Creative can read this. Creators never see it.',
           })}
+          {...(showTabs &&
+            tab === NOTE_THREADS.CLIENT && {
+              placeholder: "Reply to the client's team. Type @ to mention.",
+              allowPin: false,
+              footnote: "The client's team sees this. Creators never see it.",
+            })}
           {...(external && {
             placeholder: 'Add a comment for your team.',
             allowPin: false,

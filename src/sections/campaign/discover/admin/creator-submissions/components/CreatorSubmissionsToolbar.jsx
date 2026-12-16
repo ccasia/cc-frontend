@@ -7,6 +7,7 @@ import Iconify from 'src/components/iconify';
 
 import FilterDropdown from './FilterDropdown';
 import { TYPE_LABEL, TYPE_ORDER, STATUS_CHIP } from '../utils/constants';
+import { ReviewLinkSettingsButton } from '../review-link/ReviewLinkButtons';
 import {
   setSearch,
   setTypeFilter,
@@ -111,6 +112,9 @@ const CreatorSubmissionsToolbar = ({ counts }) => {
         clearLabel="Clear type filter"
         fallbackLabel="Submission Type"
       />
+
+      <Box sx={{ flex: 1 }} />
+      <ReviewLinkSettingsButton size="medium" />
     </Stack>
   );
 };
