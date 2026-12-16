@@ -7,6 +7,7 @@ import {
   Stack,
   Dialog,
   Button,
+  Tooltip,
   Divider,
   Popover,
   TextField,
@@ -20,8 +21,8 @@ import {
 import Iconify from 'src/components/iconify';
 import { StatusChip } from 'src/components/status-chip';
 
-import { OPTION_COLORS } from './config';
 import MultiSelectValue from './custom-columns/MultiSelectValue';
+import { OPTION_COLORS, SUBMISSION_ITEM_META, SUBMISSION_TYPE_LABEL } from './config';
 import {
   whiteFieldSx,
   modalPaperProps,
@@ -62,7 +63,7 @@ export function SheetOptionCell({ label, values, options, limit, canEdit, onChan
       addLabel={
         <StatusChip empty>
           {options.length ? 'Not set' : 'Add options'}
-          <Iconify icon="eva:chevron-down-fill" width={14} sx={{ flexShrink: 0 }} />
+          <Iconify icon="solar:alt-arrow-down-linear" width={14} sx={{ flexShrink: 0 }} />
         </StatusChip>
       }
       footer={(close) => (
@@ -164,7 +165,7 @@ function OptionRow({ option, onUpdate, onDelete }) {
         sx={whiteFieldSx}
       />
       <IconButton aria-label={`Delete ${option.label}`} onClick={() => onDelete(option)}>
-        <Iconify icon="solar:trash-bin-trash-bold" width={18} />
+        <Iconify icon="solar:trash-bin-trash-linear" width={18} />
       </IconButton>
     </Stack>
   );
@@ -283,18 +284,44 @@ ManageOptionsDialog.propTypes = {
 // ----------------------------------------------------------------------
 
 /** Read-only derived status chip (submission / receipt). */
-export function DerivedStatusChip({ meta, suffix }) {
+export function DerivedStatusChip({ meta }) {
   if (!meta) return <Typography sx={{ fontSize: 13, color: '#C7C7CC' }}>–</Typography>;
+  return <StatusChip color={meta.color}>{meta.label}</StatusChip>;
+}
+
+DerivedStatusChip.propTypes = { meta: PropTypes.object };
+
+export function labelSubmissionItems(items = []) {
+  const totals = {};
+  items.forEach((item) => {
+    totals[item.type] = (totals[item.type] ?? 0) + 1;
+  });
+  const seen = {};
+  return items.map((item) => {
+    seen[item.type] = (seen[item.type] ?? 0) + 1;
+    const name = SUBMISSION_TYPE_LABEL[item.type] ?? SUBMISSION_TYPE_LABEL.OTHER;
+    const meta = SUBMISSION_ITEM_META[item.stage];
+    return {
+      name: totals[item.type] > 1 ? `${name} ${seen[item.type]}` : name,
+      meta,
+    };
+  });
+}
+
+export function SubmissionChips({ submission }) {
+  const items = labelSubmissionItems(submission?.items);
+  if (!items.length) return <Typography sx={{ fontSize: 13, color: '#C7C7CC' }}>–</Typography>;
   return (
-    <StatusChip color={meta.color}>
-      {meta.label}
-      {suffix && (
-        <Box component="span" sx={{ opacity: 0.7, fontWeight: 400 }}>
-          {suffix}
-        </Box>
-      )}
-    </StatusChip>
+    <Stack direction="row" gap={0.5} sx={{ overflow: 'hidden' }}>
+      {items.map((item, index) => (
+        <Tooltip key={index} title={item.name} arrow>
+          <Box component="span" sx={{ display: 'inline-flex', flexShrink: 0 }}>
+            <StatusChip color={item.meta?.color}>{item.meta?.label}</StatusChip>
+          </Box>
+        </Tooltip>
+      ))}
+    </Stack>
   );
 }
 
-DerivedStatusChip.propTypes = { meta: PropTypes.object, suffix: PropTypes.string };
+SubmissionChips.propTypes = { submission: PropTypes.object };

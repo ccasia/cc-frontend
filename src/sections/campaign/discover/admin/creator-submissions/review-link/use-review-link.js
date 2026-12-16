@@ -4,19 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 
 import axiosInstance, { endpoints } from 'src/utils/axios';
 
-/**
- * CS side of submission review links (public page: src/sections/submission-review).
- * One link per submission: copying again gives the same URL; after it's turned off, copying
- * makes a new one (the old URL stays dead). Settings are per creator in the campaign, shared by
- * all of their links.
- *
- * State shape, per submission:
- *   link: { url (null once turned off), createdAt, updatedAt, revokedAt } | null (none yet)
- *   settings: { allowComments, allowApprovals, hasPassphrase, passphrase } (the creator's)
- *   activeLinks: how many of the creator's links are live
- */
-
-export const reviewLinkKey = (submissionId) => ['submission-review-link', submissionId];
+export const reviewLinkSettingsKey = (campaignId) => ['review-link-settings', campaignId];
 
 const linkUrl = (submissionId) => endpoints.submission.v4.reviewLink(submissionId);
 
@@ -58,13 +46,13 @@ export function useCopyReviewLink(submissionId) {
     const statePromise = fetchOrCreateLink(submissionId);
     try {
       await copyPendingText(statePromise.then((state) => state.link.url));
-      queryClient.setQueryData(reviewLinkKey(submissionId), await statePromise);
+      queryClient.invalidateQueries({ queryKey: ['review-link-settings'] });
       enqueueSnackbar('Review link copied');
       return true;
     } catch (error) {
       // The link may exist even though the clipboard refused: keep the dialog in step
       const state = await statePromise.catch(() => null);
-      if (state) queryClient.setQueryData(reviewLinkKey(submissionId), state);
+      if (state) queryClient.invalidateQueries({ queryKey: ['review-link-settings'] });
       enqueueSnackbar(
         state
           ? 'Could not copy automatically. Try the copy button again.'
@@ -80,43 +68,31 @@ export function useCopyReviewLink(submissionId) {
   return { copy, copying };
 }
 
-/**
- * The creator's settings (reached through one of their submissions), for the settings dialog.
- * `enabled` while the dialog is open. Changes apply to every link of that creator, so other
- * submissions' cached state is dropped after each one.
- */
-export function useReviewLinkSettings(submissionId, enabled) {
+export function useReviewLinkSettings(campaignId, enabled) {
   const queryClient = useQueryClient();
-  const queryKey = reviewLinkKey(submissionId);
+  const queryKey = reviewLinkSettingsKey(campaignId);
+  const settingsUrl = endpoints.submission.v4.reviewLinkSettings(campaignId);
 
   const { data: state, isPending, error } = useQuery({
     queryKey,
-    queryFn: async () => (await axiosInstance.get(linkUrl(submissionId))).data,
-    enabled: Boolean(submissionId) && enabled,
+    queryFn: async () => (await axiosInstance.get(settingsUrl)).data,
+    enabled: Boolean(campaignId) && enabled,
     retry: false,
   });
 
-  const onSuccess = (next) => {
-    queryClient.setQueryData(queryKey, next);
-    // The creator's other submissions share these settings: refetch them when next needed
-    queryClient.removeQueries({
-      queryKey: ['submission-review-link'],
-      predicate: (query) => query.queryKey[1] !== submissionId,
-    });
-  };
+  const onSuccess = (next) => queryClient.setQueryData(queryKey, next);
   const onError = (err) =>
     enqueueSnackbar(err?.message || 'Something went wrong, please try again', { variant: 'error' });
 
-  // { allowComments?, allowApprovals?, passphrase?: string | null }
   const update = useMutation({
-    mutationFn: async (settings) =>
-      (await axiosInstance.patch(linkUrl(submissionId), settings)).data,
+    mutationFn: async (settings) => (await axiosInstance.patch(settingsUrl, settings)).data,
     onSuccess,
     onError,
   });
 
   const revoke = useMutation({
-    mutationFn: async () => (await axiosInstance.delete(linkUrl(submissionId))).data,
+    mutationFn: async () =>
+      (await axiosInstance.delete(endpoints.submission.v4.reviewLinks(campaignId))).data,
     onSuccess: (next) => {
       onSuccess(next);
       enqueueSnackbar('Review links turned off');

@@ -49,13 +49,12 @@ CopyReviewLinkButton.propTypes = {
   size: PropTypes.oneOf(['small', 'medium']),
 };
 
-/** Opens the review link settings of the submission's creator (shared by all their links). */
-export function ReviewLinkSettingsButton({ submissionId, creatorName, size = 'small' }) {
+export function ReviewLinkSettingsButton({ size = 'small' }) {
   const [open, setOpen] = useState(false);
 
   return (
     <>
-      <Tooltip title="Review link settings for this creator">
+      <Tooltip title="Review link settings for this campaign">
         <CtaButton
           variant="white"
           size={size}
@@ -68,35 +67,27 @@ export function ReviewLinkSettingsButton({ submissionId, creatorName, size = 'sm
         </CtaButton>
       </Tooltip>
 
-      <ReviewLinkSettingsDialog
-        submissionId={submissionId}
-        creatorName={creatorName}
-        open={open}
-        onClose={() => setOpen(false)}
-      />
+      <ReviewLinkSettingsDialog open={open} onClose={() => setOpen(false)} />
     </>
   );
 }
 
 ReviewLinkSettingsButton.propTypes = {
-  submissionId: PropTypes.string.isRequired,
-  creatorName: PropTypes.string,
   size: PropTypes.oneOf(['small', 'medium']),
 };
 
 /** Both together, for the viewer's panel header (one submission on screen). */
-export default function ReviewLinkButtons({ submissionId, creatorName, size = 'small' }) {
+export default function ReviewLinkButtons({ submissionId, size = 'small' }) {
   return (
     <Stack direction="row" gap={0.75} sx={{ flexShrink: 0 }}>
       <CopyReviewLinkButton submissionId={submissionId} size={size} />
-      <ReviewLinkSettingsButton submissionId={submissionId} creatorName={creatorName} size={size} />
+      <ReviewLinkSettingsButton size={size} />
     </Stack>
   );
 }
 
 ReviewLinkButtons.propTypes = {
   submissionId: PropTypes.string.isRequired,
-  creatorName: PropTypes.string,
   size: PropTypes.oneOf(['small', 'medium']),
 };
 
