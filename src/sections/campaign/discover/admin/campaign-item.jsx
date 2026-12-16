@@ -40,6 +40,8 @@ import { dialogEnterSx } from 'src/sections/campaign/create/components/motion';
 
 import CampaignBanner from './components/campaign-banner';
 
+import { ContextMenu, Menu as Menus } from 'glisse';
+
 const CreateCampaignFormV2 = lazy(() => import('src/sections/campaign/create/form-v2'));
 const InitialActivateCampaignDialog = lazy(() => import('./initial-activate-campaign-dialog'));
 const CampaignLog = lazy(() =>
@@ -434,14 +436,59 @@ function CampaignItem({
 
           {/* Show menu button when admins are NOT shown */}
           {(!showAdmins || !campaign?.campaignAdmin?.length) && (
-            <IconButton
-              size="small"
-              aria-label="Campaign actions"
-              onClick={handleClick}
-              sx={MENU_BUTTON_SX}
+            // <IconButton
+            //   size="small"
+            //   aria-label="Campaign actions"
+            //   onClick={handleClick}
+            //   sx={MENU_BUTTON_SX}
+            // >
+            //   <MoreHorizIcon fontSize="small" />
+            // </IconButton>
+            <Box
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+              }}
+              onMouseDown={(e) => e.stopPropagation()}
+              sx={{
+                display: 'inline-flex',
+                '& .lg-button[data-icon="only"]': {
+                  width: 28,
+                  height: 28,
+                  minWidth: 28,
+                },
+              }}
             >
-              <MoreHorizIcon fontSize="small" />
-            </IconButton>
+            <Menus
+              aria-label="More"
+              items={[
+                {
+                  label: 'Open in new tab',
+                  onSelect: () => {
+                    const link = document.createElement('a');
+                    link.href = paths.dashboard.campaign.adminCampaignDetail(campaign.id);
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                  },
+                },
+
+                {
+                  label: 'View Logs',
+                  onSelect: () => {
+                    setLogMounted(true);
+                    setCampaignLogIsOpen(true);
+                  },
+                },
+                {
+                  label: 'Copy Link',
+                  onSelect: handleCopyLink,
+                },
+              ]}
+            />
+            </Box>
           )}
         </Stack>
 
@@ -742,94 +789,125 @@ function CampaignItem({
         },
       }}
     >
-      {false && (
-        <Box
-          mt={4}
-          sx={{
-            border: '1.5px solid #0062CD',
-            borderBottom: '4px solid #0062CD',
-            borderRadius: 1,
-            p: 0.5,
-            px: 1,
-            mb: 1,
-            position: 'absolute',
-            right: 15,
-            top: '38%',
-            zIndex: 10000,
-            bgcolor: 'white',
-          }}
-        >
-          <Typography
-            variant="caption"
+      <ContextMenu
+        aria-label={campaign.name}
+        items={[
+          {
+            label: 'Open in new tab',
+            onSelect: () => {
+              const link = document.createElement('a');
+              link.href = paths.dashboard.campaign.adminCampaignDetail(campaign.id);
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+            },
+          },
+
+          {
+            label: 'View Logs',
+            onSelect: () => {
+              setLogMounted(true);
+              setCampaignLogIsOpen(true);
+            },
+          },
+          {
+            label: 'Copy Link',
+            onSelect: handleCopyLink,
+          },
+        ]}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {false && (
+          <Box
+            mt={4}
             sx={{
-              color: '#0062CD',
-              fontWeight: 600,
+              border: '1.5px solid #0062CD',
+              borderBottom: '4px solid #0062CD',
+              borderRadius: 1,
+              p: 0.5,
+              px: 1,
+              mb: 1,
+              position: 'absolute',
+              right: 15,
+              top: '38%',
+              zIndex: 10000,
+              bgcolor: 'white',
             }}
           >
-            Partnered with KWSP i-Saraan{' '}
-          </Typography>
-        </Box>
-      )}
-      {renderImages}
-      {renderTexts}
-      <Box
-        onClick={(e) => {
-          e.stopPropagation();
-          e.preventDefault();
-        }}
-      >
-        {logMounted && (
-          <Suspense fallback={null}>
-            <CampaignLog
-              open={campaignLogIsOpen}
-              campaign={campaign}
-              onClose={onCloseCampaignLog}
-            />
-          </Suspense>
+            <Typography
+              variant="caption"
+              sx={{
+                color: '#0062CD',
+                fontWeight: 600,
+              }}
+            >
+              Partnered with KWSP i-Saraan{' '}
+            </Typography>
+          </Box>
         )}
-        <Dialog
-          fullWidth
-          fullScreen
-          PaperProps={{
-            sx: {
-              bgcolor: theme.palette.background.paper,
-              borderRadius: 2,
-              p: 4,
-              ...dialogEnterSx,
-              overflow: 'hidden',
-              height: { xs: 1, sm: '97vh' },
-              m: { xs: 0, sm: 2 },
-            },
+        {renderImages}
+        {renderTexts}
+        <Box
+          onClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
           }}
-          scroll="paper"
-          open={activateDialogOpen}
         >
-          {activateDialogOpen && (
+          {logMounted && (
             <Suspense fallback={null}>
-              <CreateCampaignFormV2
-                mode="activate"
-                campaignId={campaign?.id}
-                onClose={handleCloseActivateDialog}
-                onSuccess={() => {
-                  // Trigger a revalidation of the campaigns data
-                  if (window.swrMutate) {
-                    window.swrMutate();
-                  }
-                }}
+              <CampaignLog
+                open={campaignLogIsOpen}
+                campaign={campaign}
+                onClose={onCloseCampaignLog}
               />
             </Suspense>
           )}
-        </Dialog>
-        {initialActivateMounted && (
-          <Suspense fallback={null}>
-            <InitialActivateCampaignDialog
-              open={initialActivateDialogOpen}
-              onClose={handleCloseInitialActivateDialog}
-              campaignId={campaign?.id}
-            />
-          </Suspense>
-        )}
-      </Box>
+          <Dialog
+            fullWidth
+            fullScreen
+            PaperProps={{
+              sx: {
+                bgcolor: theme.palette.background.paper,
+                borderRadius: 2,
+                p: 4,
+                ...dialogEnterSx,
+                overflow: 'hidden',
+                height: { xs: 1, sm: '97vh' },
+                m: { xs: 0, sm: 2 },
+              },
+            }}
+            scroll="paper"
+            open={activateDialogOpen}
+          >
+            {activateDialogOpen && (
+              <Suspense fallback={null}>
+                <CreateCampaignFormV2
+                  mode="activate"
+                  campaignId={campaign?.id}
+                  onClose={handleCloseActivateDialog}
+                  onSuccess={() => {
+                    // Trigger a revalidation of the campaigns data
+                    if (window.swrMutate) {
+                      window.swrMutate();
+                    }
+                  }}
+                />
+              </Suspense>
+            )}
+          </Dialog>
+          {initialActivateMounted && (
+            <Suspense fallback={null}>
+              <InitialActivateCampaignDialog
+                open={initialActivateDialogOpen}
+                onClose={handleCloseInitialActivateDialog}
+                campaignId={campaign?.id}
+              />
+            </Suspense>
+          )}
+        </Box>
+      </ContextMenu>
     </Card>
   );
 }
