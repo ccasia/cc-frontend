@@ -76,6 +76,7 @@ import { readCountCache, writeCountCache } from '../components/count-cache';
 import { clearPublished, usePublishedCampaign } from '../store/use-published-campaign';
 import CampaignCardMotion, { useCardShuffle } from '../components/campaign-card-motion';
 
+
 // The form and its PDF libraries load when the browser is idle or on hover, not with the list.
 const loadCreateForm = () => import('src/sections/campaign/create/form-v2');
 const CreateCampaignFormV2 = lazy(loadCreateForm);
@@ -626,7 +627,17 @@ const CampaignView = () => {
     if (listBottom - viewBottom < ROW_HEIGHT / 2) {
       setSize(size + 1);
     }
-  }, [scrollOffset, rowCount, error, isReachingEnd, setSize, size, isValidating, isWaiting, mainRef]);
+  }, [
+    scrollOffset,
+    rowCount,
+    error,
+    isReachingEnd,
+    setSize,
+    size,
+    isValidating,
+    isWaiting,
+    mainRef,
+  ]);
 
   // Make mutate function available globally for campaign activation
   useEffect(() => {

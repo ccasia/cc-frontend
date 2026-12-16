@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "glisse": {
+      "commit": "91ea5e93786588b57c952ba28add1a4192caecc0",
+      "computedHash": "c30280b2c95e27226eaefa9409ec0ff44071758e5307cdaf1a3712bd8f68755f",
+      "skillPath": "skills/glisse/SKILL.md",
+      "source": "0kzh/glisse",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
