@@ -105,7 +105,7 @@ function TypeSelect({ value, onChange, locked }) {
         {current?.label}
       </Typography>
       <Iconify
-        icon={locked ? 'eva:lock-fill' : 'eva:chevron-down-fill'}
+        icon={locked ? 'solar:lock-keyhole-minimalistic-linear' : 'solar:alt-arrow-down-linear'}
         width={locked ? 14 : 18}
         sx={{
           color: MUTED,
@@ -341,7 +341,7 @@ export default function ColumnForm({ field, onCreate, onUpdate, onDelete, onDone
                   disabled={choiceRows.length === 1}
                   sx={{ mt: 0.25 }}
                 >
-                  <Iconify icon="eva:close-fill" width={16} />
+                  <Iconify icon="mingcute:close-line" width={16} />
                 </IconButton>
               </Stack>
             ))}
@@ -364,7 +364,7 @@ export default function ColumnForm({ field, onCreate, onUpdate, onDelete, onDone
                 '&:hover': { bgcolor: 'rgba(19, 64, 255, 0.06)' },
               }}
             >
-              <Iconify icon="eva:plus-fill" width={14} />
+              <Iconify icon="mingcute:add-line" width={14} />
               Add option
             </ButtonBase>
             {isEdit && (

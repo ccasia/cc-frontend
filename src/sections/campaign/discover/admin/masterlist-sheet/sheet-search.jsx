@@ -55,7 +55,7 @@ export default function SheetSearch({
       InputProps={{
         startAdornment: (
           <InputAdornment position="start">
-            <Iconify icon="eva:search-fill" width={18} sx={{ color: MUTED }} />
+            <Iconify icon="solar:magnifer-linear" width={18} sx={{ color: MUTED }} />
           </InputAdornment>
         ),
         endAdornment: value ? (
@@ -66,7 +66,7 @@ export default function SheetSearch({
               onClick={() => setValue('')}
               sx={{ p: 0.25 }}
             >
-              <Iconify icon="eva:close-fill" width={16} />
+              <Iconify icon="solar:close-circle-linear" width={16} />
             </IconButton>
           </InputAdornment>
         ) : (

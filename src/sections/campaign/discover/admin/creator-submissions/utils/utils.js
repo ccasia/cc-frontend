@@ -13,6 +13,28 @@ const byTypeThenOrder = (a, b) =>
   TYPE_ORDER.indexOf(a.submissionType.type) - TYPE_ORDER.indexOf(b.submissionType.type) ||
   (a.contentOrder ?? 0) - (b.contentOrder ?? 0);
 
+const STATUS_PRIORITY = [
+  'CLIENT_FEEDBACK',
+  'PENDING_REVIEW',
+  'APPROVE_LINK',
+  'CLIENT_APPROVED',
+  'CHANGES_REQUIRED',
+  'SENT_TO_CLIENT',
+  'SENT_TO_ADMIN',
+  'IN_PROGRESS',
+  'NOT_STARTED',
+  'APPROVED',
+  'POSTED',
+  'REJECTED',
+];
+
+const statusRank = (status) => {
+  const rank = STATUS_PRIORITY.indexOf(status);
+  return rank === -1 ? STATUS_PRIORITY.indexOf('NOT_STARTED') : rank;
+};
+
+const mostUrgentRank = (group) => Math.min(...group.submissions.map((s) => statusRank(s.status)));
+
 export const groupByCreator = (submissions) => {
   const groups = submissions
     .filter((submission) => TYPE_LABEL[submission.submissionType?.type])
@@ -24,7 +46,7 @@ export const groupByCreator = (submissions) => {
       return acc;
     }, {});
 
-  return Object.values(groups);
+  return Object.values(groups).sort((a, b) => mostUrgentRank(a) - mostUrgentRank(b));
 };
 
 // Name can be null in the DB; the email still identifies the creator

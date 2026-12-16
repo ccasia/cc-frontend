@@ -32,17 +32,17 @@ import { useReviewLinkSettings } from './use-review-link';
 import { useCreatorSubmissionsStore } from '../store/use-creator-submissions-store';
 import DecisionConfirmDialog from '../submission-viewer/components/DecisionConfirmDialog';
 
-const passphraseSchema = Yup.object({
+const passwordSchema = Yup.object({
   passphrase: Yup.string()
     .trim()
-    .required('Enter a passphrase')
+    .required('Enter a password')
     .min(4, 'At least 4 characters')
     .max(128, 'At most 128 characters'),
 });
 
 function PassphraseEditor({ onSave, onCancel, saving }) {
   const methods = useForm({
-    resolver: yupResolver(passphraseSchema),
+    resolver: yupResolver(passwordSchema),
     defaultValues: { passphrase: '' },
   });
 
@@ -54,7 +54,7 @@ function PassphraseEditor({ onSave, onCancel, saving }) {
         <RHFTextField
           name="passphrase"
           size="small"
-          label="New passphrase"
+          label="New password"
           autoFocus
           autoComplete="off"
           helperText="Share it with the client separately from the link"
@@ -85,14 +85,13 @@ const copyText = async (text, label) => {
   }
 };
 
-/** The link's passphrase, hidden until asked for, for the admin to pass on to the client. */
 function PassphraseField({ passphrase }) {
   const [shown, setShown] = useState(false);
 
   if (passphrase === null) {
     return (
       <Typography variant="caption" color="text.secondary">
-        This passphrase can&apos;t be shown. Change it to set one you can see here.
+        This password can&apos;t be shown. Change it to set one you can see here.
       </Typography>
     );
   }
@@ -107,13 +106,13 @@ function PassphraseField({ passphrase }) {
         readOnly: true,
         endAdornment: (
           <InputAdornment position="end">
-            <Tooltip title={shown ? 'Hide passphrase' : 'Show passphrase'}>
+            <Tooltip title={shown ? 'Hide password' : 'Show password'}>
               <IconButton onClick={() => setShown((value) => !value)}>
                 <Iconify icon={shown ? 'solar:eye-closed-linear' : 'solar:eye-linear'} width={18} />
               </IconButton>
             </Tooltip>
-            <Tooltip title="Copy passphrase">
-              <IconButton edge="end" onClick={() => copyText(passphrase, 'Passphrase')}>
+            <Tooltip title="Copy password">
+              <IconButton edge="end" onClick={() => copyText(passphrase, 'Password')}>
                 <Iconify icon="solar:copy-linear" width={18} />
               </IconButton>
             </Tooltip>
@@ -129,23 +128,16 @@ PassphraseField.propTypes = {
   passphrase: PropTypes.string,
 };
 
-/**
- * A creator's review link settings in the campaign, reached through one of their submissions:
- * who can do what on all of their links, one passphrase for them all, and turning them all off.
- * Settings save as they're changed. Copying a link is per submission (the button on each row).
- * Anyone with a live link can view; acting asks for a name + email, confirmed with a code sent
- * to that email.
- */
-export default function ReviewLinkSettingsDialog({ submissionId, creatorName, open, onClose }) {
+export default function ReviewLinkSettingsDialog({ open, onClose }) {
+  const campaignId = useCreatorSubmissionsStore((s) => s.campaignId);
   const hasClient = useCreatorSubmissionsStore((s) => s.campaignHasClient);
-  const { state, isPending, error, update, revoke } = useReviewLinkSettings(submissionId, open);
+  const { state, isPending, error, update, revoke } = useReviewLinkSettings(campaignId, open);
   const [editingPassphrase, setEditingPassphrase] = useState(false);
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
 
   const settings = state?.settings;
   const activeLinks = state?.activeLinks ?? 0;
   const busy = update.isPending || revoke.isPending;
-  const whose = creatorName ? `${creatorName}'s` : "this creator's";
 
   const savePassphrase = (passphrase) =>
     update.mutate({ passphrase }, { onSuccess: () => setEditingPassphrase(false) });
@@ -170,9 +162,9 @@ export default function ReviewLinkSettingsDialog({ submissionId, creatorName, op
     content = (
       <Stack gap={2.5}>
         <Typography variant="body2" color="text.secondary">
-          These apply to all of {whose} review links in this campaign, including ones copied
-          later. Anyone with a link can view. Commenting{hasClient ? ' or approving' : ''} asks
-          for a name and email, confirmed with a code sent to that email.
+          These apply to every review link in this campaign, including ones copied later. Anyone
+          with a link can view. Commenting{hasClient ? ' or approving' : ''} asks for a name and
+          email, confirmed with a code sent to that email.
         </Typography>
 
         <Stack gap={0.5}>
@@ -210,7 +202,7 @@ export default function ReviewLinkSettingsDialog({ submissionId, creatorName, op
         <Box>
           <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
             <Box>
-              <Typography variant="subtitle2">Passphrase</Typography>
+              <Typography variant="subtitle2">Password</Typography>
               <Typography variant="caption" color="text.secondary">
                 {settings.hasPassphrase
                   ? 'On: visitors need it to open any of these links, once per browser'
@@ -264,7 +256,7 @@ export default function ReviewLinkSettingsDialog({ submissionId, creatorName, op
   return (
     <>
       <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
-        <DialogTitle>Review link settings{creatorName ? ` · ${creatorName}` : ''}</DialogTitle>
+        <DialogTitle>Review link settings</DialogTitle>
         <DialogContent>{content}</DialogContent>
         <DialogActions sx={{ justifyContent: activeLinks > 0 ? 'space-between' : 'flex-end' }}>
           {activeLinks > 0 && (
@@ -284,7 +276,7 @@ export default function ReviewLinkSettingsDialog({ submissionId, creatorName, op
       <DecisionConfirmDialog
         open={confirmingRevoke}
         title={`Turn off ${activeLinks === 1 ? 'this review link' : `all ${linkCount}`}?`}
-        description={`Anyone who has ${whose} review ${activeLinks === 1 ? 'link' : 'links'} in this campaign will lose access straight away. Copying a link again makes a new one with a new address.`}
+        description="Anyone with a review link in this campaign will lose access straight away. Copying a link again makes a new one with a new address."
         confirmLabel="Turn off"
         loading={revoke.isPending}
         onConfirm={() => revoke.mutate(undefined, { onSettled: () => setConfirmingRevoke(false) })}
@@ -295,8 +287,6 @@ export default function ReviewLinkSettingsDialog({ submissionId, creatorName, op
 }
 
 ReviewLinkSettingsDialog.propTypes = {
-  submissionId: PropTypes.string.isRequired,
-  creatorName: PropTypes.string,
   open: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
 };

@@ -415,8 +415,10 @@ export const endpoints = {
         `/api/submissions/v4/submission/${submissionId}/send-to-creator`,
       sendToClient: (submissionId) =>
         `/api/submissions/v4/submission/${submissionId}/send-to-client`,
-      // Login-free client review link: GET current, POST get-or-create, PATCH settings, DELETE revoke
       reviewLink: (submissionId) => `/api/submissions/v4/submission/${submissionId}/review-link`,
+      reviewLinkSettings: (campaignId) =>
+        `/api/submissions/v4/campaign/${campaignId}/review-link-settings`,
+      reviewLinks: (campaignId) => `/api/submissions/v4/campaign/${campaignId}/review-links`,
       updateCaption: (submissionId) => `/api/submissions/v4/submission/${submissionId}/caption`,
       resolveComment: (commentId) => `/api/submissions/v4/comments/${commentId}/resolve`,
       toggleCommentVisibility: (commentId) =>

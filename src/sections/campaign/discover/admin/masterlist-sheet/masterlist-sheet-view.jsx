@@ -9,19 +9,22 @@ import {
   Menu,
   Stack,
   Alert,
+  Dialog,
   Avatar,
   Button,
+  Switch,
   Tooltip,
   Checkbox,
   MenuItem,
   Typography,
   ButtonBase,
   IconButton,
+  DialogTitle,
   ListItemText,
+  DialogContent,
 } from '@mui/material';
 
 import { useBlockSwipeBack } from 'src/hooks/use-block-swipe-back';
-import useSyncCampaignCredits from 'src/hooks/use-sync-campaign-credits';
 
 import { fDate } from 'src/utils/format-time';
 import { getUserDisplay } from 'src/utils/user-display';
@@ -61,7 +64,6 @@ import useCreatorNotes from '../../client/v3-pitches/creator-notes/use-creator-n
 import RowNotesPreview from '../../client/v3-pitches/creator-notes/row-notes-preview';
 import AddCreatorsDialog from '../../client/v3-pitches/add-creators/AddCreatorsDialog';
 import { lower, rankIn, nextSort, numberOrNull, compareSortValues } from './sheet-sort';
-import { SheetOptionCell, DerivedStatusChip, ManageOptionsDialog } from './sheet-options';
 import CreatorNotesDrawer from '../../client/v3-pitches/creator-notes/creator-notes-drawer';
 import PitchRemovalDialog, { isApprovedPitch } from '../../client/v3-pitches/pitch-removal-dialog';
 import useGuestMetricsDecision from '../../client/v3-pitches/guest-extraction/use-guest-metrics-decision';
@@ -80,11 +82,20 @@ import {
   useColumnResize,
 } from './sheet-columns';
 import {
+  SheetOptionCell,
+  SubmissionChips,
+  DerivedStatusChip,
+  ManageOptionsDialog,
+  labelSubmissionItems,
+} from './sheet-options';
+import {
   COLUMNS,
   UNSORTABLE,
+  STATUS_META,
   RECEIPT_META,
   STATUS_GROUPS,
   SHEET_COLUMNS,
+  UNKNOWN_STATUS,
   DEFAULT_HIDDEN,
   SUBMISSION_META,
   canManageColumns,
@@ -92,9 +103,13 @@ import {
 } from './config';
 
 const HIDDEN_KEY = 'masterlist-sheet:hidden-columns';
+const PHONE_SHOWN_KEY = 'masterlist-sheet:phone-shown';
 const ORDER_KEY = 'masterlist-sheet:column-order';
 const WIDTHS_KEY = 'masterlist-sheet:column-widths';
 const GROUP_ORDER_KEY = 'masterlist-sheet:group-order';
+const COMMENTS_COLLAPSED_KEY = 'masterlist-sheet:comments-collapsed';
+const FOOTER_COUNT_KEY = 'masterlist-sheet:footer-count';
+const COMMENTS_COLLAPSED_W = 48;
 
 const BORDER = '#E7E7E7';
 const MUTED = '#8E8E93';
@@ -152,25 +167,56 @@ const toolbarButtonSx = {
   border: `1.5px solid ${BORDER}`,
   borderBottom: `3px solid ${BORDER}`,
   borderRadius: 1.15,
-  color: BLUE,
+  color: '#3A3A3C',
   height: 40,
-  px: 2,
+  px: 1.5,
   fontWeight: 600,
   fontSize: '0.85rem',
   textTransform: 'none',
   whiteSpace: 'nowrap',
+  '& .MuiButton-startIcon': { mr: 0.75 },
+  '& .MuiButton-endIcon': { ml: 0.5 },
   '&:hover': {
-    bgcolor: 'rgba(19, 64, 255, 0.08)',
-    border: `1.5px solid ${BLUE}`,
-    borderBottom: `3px solid ${BLUE}`,
-    color: BLUE,
+    bgcolor: '#FAFAFB',
+    border: '1.5px solid #C9CEDB',
+    borderBottom: '3px solid #C9CEDB',
   },
 };
+
+const primaryButtonSx = {
+  ...toolbarButtonSx,
+  px: 2,
+  bgcolor: BLUE,
+  color: '#FFFFFF',
+  border: 'none',
+  borderBottom: '3px solid #0B2DBF',
+  '&:hover': { bgcolor: '#0F35E0', borderBottom: '3px solid #0B2DBF' },
+  '&.Mui-disabled': { bgcolor: '#E7E7E7', color: '#AEAEB2', borderBottom: '3px solid #D1D1D6' },
+};
+
+const filterChipSx = (active) => ({
+  height: 32,
+  px: 1.5,
+  gap: 0.75,
+  borderRadius: 4,
+  fontSize: 13,
+  fontWeight: 600,
+  whiteSpace: 'nowrap',
+  border: `1px solid ${active ? BLUE : BORDER}`,
+  bgcolor: active ? 'rgba(19, 64, 255, 0.08)' : '#FFFFFF',
+  color: active ? BLUE : '#3A3A3C',
+  '&:hover': { borderColor: active ? BLUE : '#C9CEDB' },
+});
+
+const shareItemSx = { alignItems: 'flex-start', gap: 1.25, py: 1.25, px: 1.25, borderRadius: 1 };
 
 function loadHidden() {
   try {
     const raw = window.localStorage.getItem(HIDDEN_KEY);
-    return raw ? JSON.parse(raw) : DEFAULT_HIDDEN;
+    const hidden = raw ? JSON.parse(raw) : DEFAULT_HIDDEN;
+    if (window.localStorage.getItem(PHONE_SHOWN_KEY)) return hidden;
+    window.localStorage.setItem(PHONE_SHOWN_KEY, '1');
+    return hidden.filter((key) => key !== 'phone');
   } catch {
     return DEFAULT_HIDDEN;
   }
@@ -261,9 +307,9 @@ const textValue = (key, r) =>
     added: r.createdAt ? fDate(r.createdAt) : '',
     angle: r.angle.map((o) => o.label).join(', '),
     recipe: r.recipe.map((o) => o.label).join(', '),
-    submission: r.submission
-      ? `${SUBMISSION_META[r.submission.stage]?.label ?? ''} (${r.submission.posted}/${r.submission.total} posted)`
-      : '',
+    submission: labelSubmissionItems(r.submission?.items)
+      .map((item) => `${item.name}: ${item.meta?.label ?? ''}`)
+      .join(', '),
     receipt: r.receipt ? (RECEIPT_META[r.receipt]?.label ?? '') : '',
   })[key];
 
@@ -394,11 +440,23 @@ const bodySx = {
   '& tr.sheet-row > td.sheet-no': { ...sticky(0), textAlign: 'center', color: MUTED },
   '& tr.sheet-row > td.sheet-name': { ...sticky(NO_W), borderRight: `2px solid ${BORDER}` },
   // Chips aren't text: clip them cleanly instead of adding a stray "…"
-  '& tr.sheet-row > td.sheet-clip': { textOverflow: 'clip' },
+  '& tr.sheet-row > td.sheet-clip': { textOverflow: 'clip', cursor: 'default' },
   // The whole Comments cell opens the notes, not just its text
   '& tr.sheet-row > td.sheet-notes': { cursor: 'pointer' },
   '& tr.sheet-row > td.sheet-notes:hover .MuiButtonBase-root': { color: 'text.primary' },
   '& tr.sheet-row > td.sheet-actions': { ...actionsCellSx, zIndex: 1 },
+  '& tr.sheet-row > td.sheet-pinned': {
+    position: 'sticky',
+    right: 'var(--pinned-right)',
+    zIndex: 1,
+    borderLeft: `2px solid ${BORDER}`,
+  },
+};
+
+const pinnedCellSx = {
+  position: 'sticky',
+  right: 'var(--pinned-right)',
+  borderLeft: `2px solid ${BORDER}`,
 };
 
 const nameButtonSx = {
@@ -413,6 +471,132 @@ const nameButtonSx = {
  * that changed. Callbacks are read from ctxRef (always the latest); `cellDeps` changes when
  * something the cells read besides the row changes (options, permissions), redrawing every row.
  */
+const STATUS_COUNT_LABELS = { confirmed: 'Approved', client: 'Sent to client' };
+
+const CLIENT_VISIBLE_STATUSES = [
+  'SENT_TO_CLIENT',
+  'INVITED',
+  'APPROVED',
+  'REJECTED',
+  'MAYBE',
+  'AGREEMENT_PENDING',
+  'AGREEMENT_SUBMITTED',
+  'AWAITING_APPROVAL',
+];
+
+const CLIENT_STATUS_OF = {
+  SENT_TO_CLIENT: 'PENDING_REVIEW',
+  INVITED: 'PENDING_REVIEW',
+  AGREEMENT_PENDING: 'APPROVED',
+  AGREEMENT_SUBMITTED: 'APPROVED',
+};
+
+function asClientRow(r) {
+  const raw = String(r.pitch?.status || r.status || '').toUpperCase();
+  if (!CLIENT_VISIBLE_STATUSES.includes(raw)) return null;
+  const status = CLIENT_STATUS_OF[raw] ?? raw;
+  const meta = STATUS_META[status] || UNKNOWN_STATUS;
+  return {
+    ...r,
+    status,
+    statusLabel: meta.label,
+    statusColor: meta.color,
+    group: STATUS_GROUPS.find((g) => g.statuses.includes(status))?.key ?? 'pending',
+  };
+}
+
+function CollapsedNotes({ summary }) {
+  const unread = summary?.unreadCount || 0;
+  const hasNotes = Boolean(summary?.pinned ?? summary?.lastNote);
+  return (
+    <Box
+      aria-label={unread ? `Open comments, ${unread} unread` : 'Open comments'}
+      sx={{ position: 'relative', display: 'flex', justifyContent: 'center', color: MUTED }}
+    >
+      <Iconify
+        icon={hasNotes ? 'solar:chat-round-dots-bold' : 'solar:chat-round-line-linear'}
+        width={18}
+        sx={{ color: hasNotes ? '#636366' : '#C7C7CC' }}
+      />
+      {unread > 0 && (
+        <Box
+          sx={{
+            position: 'absolute',
+            top: -2,
+            right: 'calc(50% - 12px)',
+            width: 8,
+            height: 8,
+            borderRadius: '50%',
+            bgcolor: BLUE,
+            border: '1.5px solid #FFFFFF',
+          }}
+        />
+      )}
+    </Box>
+  );
+}
+
+CollapsedNotes.propTypes = { summary: PropTypes.object };
+
+function CommentsHead({ label, collapsed, onToggle, clientHidden, resizeHandle }) {
+  return (
+    <Box
+      component="th"
+      sx={{ ...headSx, ...pinnedCellSx, top: 0, zIndex: 3, px: collapsed ? 0 : 1 }}
+    >
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent={collapsed ? 'center' : 'flex-start'}
+        spacing={0.5}
+      >
+        {!collapsed && (
+          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {label}
+          </Box>
+        )}
+        {!collapsed && clientHidden && (
+          <Tooltip title="Hidden from the client" placement="top">
+            <Iconify
+              icon="solar:eye-closed-linear"
+              width={14}
+              aria-label="Hidden from the client"
+              sx={{ color: '#AEAEB2', flexShrink: 0 }}
+            />
+          </Tooltip>
+        )}
+        <Tooltip title={collapsed ? `Show ${label}` : `Collapse ${label}`} placement="top">
+          <IconButton
+            size="small"
+            aria-label={collapsed ? `Show ${label}` : `Collapse ${label}`}
+            onClick={onToggle}
+            sx={{
+              p: 0.25,
+              ...(!collapsed && { ml: 'auto' }),
+              color: '#AEAEB2',
+              '&:hover': { color: BLUE },
+            }}
+          >
+            <Iconify
+              icon={collapsed ? 'solar:alt-arrow-left-linear' : 'solar:alt-arrow-right-linear'}
+              width={16}
+            />
+          </IconButton>
+        </Tooltip>
+      </Stack>
+      {resizeHandle}
+    </Box>
+  );
+}
+
+CommentsHead.propTypes = {
+  label: PropTypes.string.isRequired,
+  collapsed: PropTypes.bool,
+  onToggle: PropTypes.func.isRequired,
+  clientHidden: PropTypes.bool,
+  resizeHandle: PropTypes.node,
+};
+
 const SheetRow = React.memo(
   ({ r, rowNumber, columns, selectable, selected, notesEnabled, showActions, ctxRef }) => {
     const ctx = ctxRef.current;
@@ -458,7 +642,11 @@ const SheetRow = React.memo(
         </td>
         {columns.map((c) => {
           const opensNotes = c.key === 'comments' && notesEnabled && r.creatorId;
-          const className = [c.chip && 'sheet-clip', opensNotes && 'sheet-notes']
+          const className = [
+            c.chip && 'sheet-clip',
+            opensNotes && 'sheet-notes',
+            c.key === 'comments' && 'sheet-pinned',
+          ]
             .filter(Boolean)
             .join(' ');
           return (
@@ -610,6 +798,7 @@ export default function MasterlistSheetView({
   // The visitor has no login, so data comes from the link and the sheet behaves like the
   // client's view (even if an admin happens to be logged in on the same browser).
   publicLink = null,
+  clientPreview = false,
 }) {
   const { enqueueSnackbar } = useSnackbar();
   const { user } = useAuthContext();
@@ -633,7 +822,9 @@ export default function MasterlistSheetView({
   const { statuses: sheetStatuses, valuesOf: sheetValuesOf } = extras;
   const isAdmin = !isPublic && ['admin', 'superadmin'].includes(user?.role);
   const isClientUser = !isPublic && user?.role === 'client';
-  const canEditSheet = isAdmin && !isDisabled;
+  const previewAsClient = clientPreview;
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const canEditSheet = isAdmin && !isDisabled && !previewAsClient;
 
   // Custom columns, and which columns the client sees (admins who run the campaign pick).
   let columnsMode = 'read';
@@ -645,7 +836,7 @@ export default function MasterlistSheetView({
     preset: isPublic ? publicLink.fields : null,
     hidesForViewer: isPublic || isClientUser,
   });
-  const canEditFields = custom.canManage && !isDisabled;
+  const canEditFields = custom.canManage && !isDisabled && !previewAsClient;
   const fieldById = useMemo(() => new Map(custom.fields.map((f) => [f.id, f])), [custom.fields]);
   // Create / edit a custom column beside the Columns menu: null, or { anchor, field } (anchor
   // is the menu; field unset = new column).
@@ -700,7 +891,7 @@ export default function MasterlistSheetView({
   const openComments = (r) =>
     isPublic ? publicLink.onOpenComments(r) : notes.openNotes(r.creatorId);
 
-  const rows = useMemo(
+  const allRows = useMemo(
     () =>
       baseRows.map((r) => {
         const summary = notesByCreator.get(r.creatorId);
@@ -714,11 +905,20 @@ export default function MasterlistSheetView({
           recipe: sheetValuesOf(r.creatorId, 'RECIPE'),
           submission: status?.submission ?? null,
           receipt: status?.receipt ?? null,
+          agreementApproved: Boolean(status?.agreementApproved),
           // Custom column values: { fieldId: value }
           fieldValues: custom.valuesByCreator.get(r.creatorId) || NO_FIELD_VALUES,
         };
       }),
     [baseRows, notesByCreator, sheetStatuses, sheetValuesOf, custom.valuesByCreator]
+  );
+  const rows = useMemo(
+    () => (previewAsClient ? allRows.map(asClientRow).filter(Boolean) : allRows),
+    [allRows, previewAsClient]
+  );
+  const unreadCreators = useMemo(
+    () => rows.filter((r) => r.notesSummary?.unreadCount > 0).length,
+    [rows]
   );
 
   const handleSheetValues = async (r, column, optionIds) => {
@@ -745,8 +945,41 @@ export default function MasterlistSheetView({
   const [order, setOrder] = useState(loadOrder);
   const [groupOrder, setGroupOrder] = useState(loadGroupOrder);
   const [widths, setWidths] = useState(() => loadWidths(WIDTHS_KEY));
+  const [commentsCollapsed, setCommentsCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(COMMENTS_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [footerCount, setFooterCount] = useState(() => {
+    try {
+      return window.localStorage.getItem(FOOTER_COUNT_KEY) || 'group:confirmed';
+    } catch {
+      return 'group:confirmed';
+    }
+  });
+  const selectFooterCount = (key) => {
+    setFooterCount(key);
+    try {
+      window.localStorage.setItem(FOOTER_COUNT_KEY, key);
+    } catch {
+      setFooterCount(key);
+    }
+  };
+  const toggleCommentsCollapsed = () =>
+    setCommentsCollapsed((prev) => {
+      try {
+        window.localStorage.setItem(COMMENTS_COLLAPSED_KEY, prev ? '0' : '1');
+      } catch {
+        return !prev;
+      }
+      return !prev;
+    });
   const [columnsAnchor, setColumnsAnchor] = useState(null);
   useBlockSwipeBack(Boolean(columnsAnchor));
+  const [shareAnchor, setShareAnchor] = useState(null);
+  useBlockSwipeBack(Boolean(shareAnchor));
   const [selectedId, setSelectedId] = useState(null);
   // Status groups (Confirmed, With client, ...) the user has minimized.
   const [collapsed, setCollapsed] = useState([]);
@@ -787,7 +1020,10 @@ export default function MasterlistSheetView({
     return fitted;
   }, [rows, chipWidths]);
   const defaultWidthOf = (c) => fitWidths[c.key] ?? c.width;
-  const widthOf = (c) => widths[c.key] ?? defaultWidthOf(c);
+  const widthOf = (c) =>
+    c.key === 'comments' && commentsCollapsed
+      ? COMMENTS_COLLAPSED_W
+      : (widths[c.key] ?? defaultWidthOf(c));
   const chipsThatFit = (picked, column) => {
     const room = widthOf(column) - CELL_PX * 2;
     let used = 0;
@@ -823,18 +1059,26 @@ export default function MasterlistSheetView({
 
   // No. and Name stay fixed on the left; every other column can be dragged into a new spot.
   // Admin-only columns (Receipt) and columns admins hid from the client are left out for clients.
+  const { hiddenBuiltins, isClientHidden } = custom;
   const orderedColumns = useMemo(
     () =>
       effectiveOrder
         .map((key) => allColumns.find((c) => c.key === key))
-        .filter((c) => c && (isAdmin || !c.adminOnly) && !custom.hiddenBuiltins.has(c.key)),
-    [effectiveOrder, allColumns, isAdmin, custom.hiddenBuiltins]
+        .filter(
+          (c) =>
+            c &&
+            ((isAdmin && !previewAsClient) || !c.adminOnly) &&
+            !hiddenBuiltins.has(c.key) &&
+            !(previewAsClient && isClientHidden(c.key))
+        ),
+    [effectiveOrder, allColumns, isAdmin, previewAsClient, hiddenBuiltins, isClientHidden]
   );
   // Memoized: the rows (SheetRow) only redraw when this array actually changes.
-  const visibleColumns = useMemo(
-    () => orderedColumns.filter((c) => !hidden.includes(c.key)),
-    [orderedColumns, hidden]
-  );
+  const visibleColumns = useMemo(() => {
+    const shown = orderedColumns.filter((c) => !hidden.includes(c.key));
+    const comments = shown.find((c) => c.key === 'comments');
+    return comments ? [...shown.filter((c) => c !== comments), comments] : shown;
+  }, [orderedColumns, hidden]);
 
   const { dragKey, headerDragProps, dropIndicator } = useColumnDrag({
     order: effectiveOrder,
@@ -842,7 +1086,7 @@ export default function MasterlistSheetView({
     resizeRef,
   });
 
-  const canReorderGroups = isAdmin;
+  const canReorderGroups = isAdmin && !previewAsClient;
   const groupDrag = useColumnDrag({
     order: groupOrder,
     onMove: (from, to) => setGroupOrder((prev) => moveKey(prev, from, to)),
@@ -929,7 +1173,7 @@ export default function MasterlistSheetView({
 
   // A pasted profile link or @handle, else null (plain text search).
   const profileQuery = useMemo(() => parseProfileQuery(deferredSearch), [deferredSearch]);
-  // A link search ignores the filters, so their on-state (blue funnels, Unread notes) greys out.
+  // A link search ignores the filters, so their on-state (blue funnels, the Unread chip) greys out.
   const filtersPaused = Boolean(profileQuery);
 
   const filtered = useMemo(() => {
@@ -1019,15 +1263,17 @@ export default function MasterlistSheetView({
     }
   }, [sort, visibleColumns]);
 
-  // Tier counters: creators still on the list (not rejected / withdrawn) per tier.
   const tierCounts = useMemo(() => {
     const byTier = new Map();
-    rows.forEach((r) => {
-      if (r.group === 'dropped') return;
+    filtered.forEach((r) => {
+      if (!r.agreementApproved) return;
       const key = r.tierName || NOT_SET;
-      const entry = byTier.get(key) || { value: key, total: 0, confirmed: 0 };
-      entry.total += 1;
-      if (r.group === 'confirmed') entry.confirmed += 1;
+      const entry = byTier.get(key) || {
+        value: key,
+        label: key === NOT_SET ? 'No tier' : key,
+        count: 0,
+      };
+      entry.count += 1;
       byTier.set(key, entry);
     });
     return [...byTier.values()].sort(
@@ -1038,9 +1284,8 @@ export default function MasterlistSheetView({
           'asc'
         ) || String(a.value).localeCompare(String(b.value))
     );
-  }, [rows, tierRank]);
-  const showTierCounts =
-    tierCounts.some((t) => t.value !== NOT_SET) && !custom.hiddenBuiltins.has('tier');
+  }, [filtered, tierRank]);
+  const showTierCounts = tierCounts.length > 0 && !hiddenBuiltins.has('tier');
 
   // Client "Send list for approval": only creators still waiting on the client can be ticked.
   const canSelectForApproval = isClientUser && !isDisabled;
@@ -1069,6 +1314,7 @@ export default function MasterlistSheetView({
       .map((g) => ({
         key: g.key,
         label: g.label,
+        tint: g.tint,
         rows: sorted.filter((r) => r.group === g.key),
       }))
       .filter((s) => s.rows.length);
@@ -1084,7 +1330,7 @@ export default function MasterlistSheetView({
     setScrollBoxEl(el);
   }, []);
   const summaryBarRef = useRef(null);
-  useFitTableHeight(scrollBoxEl, summaryBarRef);
+  useFitTableHeight(previewAsClient ? null : scrollBoxEl, summaryBarRef);
   const visibleRowCount = sections.reduce(
     (n, s) => n + (!profileQuery && s.label && collapsed.includes(s.key) ? 0 : s.rows.length),
     0
@@ -1120,16 +1366,29 @@ export default function MasterlistSheetView({
     [filtered]
   );
 
-  useSyncCampaignCredits(isPublic ? null : campaign, campaignMutate);
-
-  const summary = useMemo(() => {
-    const confirmed = rows.filter((r) => r.group === 'confirmed');
-    return {
-      total: rows.length,
-      confirmed: confirmed.length,
-      credits: confirmed.reduce((sum, r) => sum + (Number(r.credits) || 0), 0),
-    };
-  }, [rows]);
+  const countGroups = useMemo(() => {
+    const groups = [
+      {
+        title: 'Status',
+        items: STATUS_GROUPS.map((g) => ({
+          key: `group:${g.key}`,
+          label: STATUS_COUNT_LABELS[g.key] ?? g.label,
+          count: filtered.filter((r) => r.group === g.key).length,
+        })),
+      },
+    ];
+    if (!hiddenBuiltins.has('outreach')) {
+      groups.push({
+        title: 'Outreach',
+        items: OUTREACH_STATUS_OPTIONS.map((o) => ({
+          key: `outreach:${o.value}`,
+          label: o.label,
+          count: filtered.filter((r) => r.outreachStatus === o.value).length,
+        })),
+      });
+    }
+    return groups;
+  }, [filtered, hiddenBuiltins]);
 
   const selectedPitch = useMemo(
     () => rows.find((r) => r.id === selectedId)?.pitch ?? null,
@@ -1249,7 +1508,7 @@ export default function MasterlistSheetView({
                 }}
               >
                 {r.statusLabel.toUpperCase()}
-                <Iconify icon="eva:chevron-right-fill" width={14} sx={{ flexShrink: 0 }} />
+                <Iconify icon="solar:alt-arrow-right-linear" width={14} sx={{ flexShrink: 0 }} />
               </StatusChip>
             </Tooltip>
           );
@@ -1313,11 +1572,9 @@ export default function MasterlistSheetView({
       case 'products':
         return <NoteCell text={r.products} />;
       case 'comments':
-        return commentsEnabled && r.creatorId ? (
-          <RowNotesPreview summary={r.notesSummary} onOpen={() => openComments(r)} />
-        ) : (
-          <Empty />
-        );
+        if (!commentsEnabled || !r.creatorId) return <Empty />;
+        if (commentsCollapsed) return <CollapsedNotes summary={r.notesSummary} />;
+        return <RowNotesPreview summary={r.notesSummary} onOpen={() => openComments(r)} />;
       case 'email':
         return r.email || <Empty />;
       case 'phone':
@@ -1340,12 +1597,7 @@ export default function MasterlistSheetView({
         );
       }
       case 'submission':
-        return (
-          <DerivedStatusChip
-            meta={r.submission && SUBMISSION_META[r.submission.stage]}
-            suffix={r.submission ? ` ${r.submission.posted}/${r.submission.total}` : undefined}
-          />
-        );
+        return <SubmissionChips submission={r.submission} />;
       case 'receipt':
         return <DerivedStatusChip meta={r.receipt && RECEIPT_META[r.receipt]} />;
       default: {
@@ -1368,6 +1620,8 @@ export default function MasterlistSheetView({
   // Admin row actions: Withdraw (approved creators) or Remove (everyone else), same as the
   // old Creator Master List.
   const showActions = canEditSheet;
+  const canPreviewAsClient = isAdmin && !previewAsClient;
+  const hiddenColumnCount = orderedColumns.length - visibleColumns.length;
   const extraCols = showActions ? 1 : 0;
   const [actionMenu, setActionMenu] = useState(null); // { row, anchor }
   const [removalRow, setRemovalRow] = useState(null);
@@ -1404,6 +1658,7 @@ export default function MasterlistSheetView({
       chipWidths,
       widths,
       fitWidths,
+      commentsCollapsed,
     ]
   );
 
@@ -1440,72 +1695,58 @@ export default function MasterlistSheetView({
           placeholder="Search or paste a profile link"
           ariaLabel="Search creators, or paste a profile link"
         />
-        {/* Totals are in the bar at the bottom of the page; this pushes the buttons right. */}
-        <Box sx={{ flex: 1 }} />
-        {canEditSheet && (
-          <Button
-            onClick={openAddCreators}
-            startIcon={<Iconify icon="fluent:people-add-28-filled" width={16} />}
-            sx={toolbarButtonSx}
+        {commentsEnabled && !isPublic && (unreadCreators > 0 || unreadOnly) && (
+          <ButtonBase
+            aria-pressed={unreadOnly}
+            title={filtersPaused && unreadOnly ? PAUSED_FILTER_HINT : undefined}
+            onClick={() => setUnreadOnly((v) => !v)}
+            sx={filterChipSx(unreadOnly && !filtersPaused)}
           >
-            Add creators
-          </Button>
+            <Box sx={{ width: 7, height: 7, borderRadius: '50%', bgcolor: '#FF3B30' }} />
+            Unread · {unreadCreators}
+          </ButtonBase>
         )}
-        {canEditSheet && (
+        <Box sx={{ flex: 1 }} />
+        <Button
+          onClick={(e) => setColumnsAnchor(e.currentTarget)}
+          aria-haspopup="menu"
+          startIcon={<Iconify icon="solar:tuning-2-linear" width={16} />}
+          endIcon={<Iconify icon="solar:alt-arrow-down-linear" width={14} />}
+          sx={toolbarButtonSx}
+        >
+          {hiddenColumnCount ? `View · ${hiddenColumnCount} hidden` : 'View'}
+        </Button>
+        {(canEditSheet || canPreviewAsClient) && (
           <Button
-            onClick={copyApprovalLink}
-            disabled={copyingLink}
-            startIcon={<Iconify icon="eva:link-2-fill" width={16} />}
+            onClick={(e) => setShareAnchor(e.currentTarget)}
+            aria-haspopup="menu"
+            startIcon={<Iconify icon="solar:share-linear" width={16} />}
+            endIcon={<Iconify icon="solar:alt-arrow-down-linear" width={14} />}
             sx={toolbarButtonSx}
           >
-            Copy approval link
+            Share with client
           </Button>
         )}
         {canSelectForApproval && (
           <Button
             onClick={() => setClientApprovalOpen(true)}
             disabled={!selectedForApproval.length}
-            startIcon={<Iconify icon="eva:paper-plane-fill" width={16} />}
-            sx={toolbarButtonSx}
+            startIcon={<Iconify icon="solar:plain-2-linear" width={16} />}
+            sx={primaryButtonSx}
           >
             Send list for approval
             {selectedForApproval.length ? ` (${selectedForApproval.length})` : ''}
           </Button>
         )}
-        {commentsEnabled && !isPublic && (
+        {canEditSheet && (
           <Button
-            aria-pressed={unreadOnly}
-            title={filtersPaused && unreadOnly ? PAUSED_FILTER_HINT : undefined}
-            onClick={() => setUnreadOnly((v) => !v)}
-            startIcon={<Iconify icon="eva:message-circle-fill" width={16} />}
-            sx={{
-              ...toolbarButtonSx,
-              ...(unreadOnly &&
-                !filtersPaused && {
-                  bgcolor: 'rgba(19, 64, 255, 0.08)',
-                  border: `1.5px solid ${BLUE}`,
-                  borderBottom: `3px solid ${BLUE}`,
-                }),
-            }}
+            onClick={openAddCreators}
+            startIcon={<Iconify icon="fluent:people-add-28-filled" width={16} />}
+            sx={primaryButtonSx}
           >
-            Unread notes
+            Add creators
           </Button>
         )}
-        <Button
-          aria-pressed={grouped}
-          onClick={() => setGrouped((g) => !g)}
-          startIcon={<Iconify icon="eva:layers-fill" width={16} />}
-          sx={toolbarButtonSx}
-        >
-          {grouped ? 'Ungroup' : 'Group by status'}
-        </Button>
-        <Button
-          onClick={(e) => setColumnsAnchor(e.currentTarget)}
-          startIcon={<Iconify icon="eva:options-2-fill" width={16} />}
-          sx={toolbarButtonSx}
-        >
-          Columns ({visibleColumns.length}/{orderedColumns.length})
-        </Button>
         {/* Export CSV hidden for now; exportCsv is kept so it can be switched back on. */}
       </Stack>
 
@@ -1522,9 +1763,58 @@ export default function MasterlistSheetView({
       />
 
       <Menu
+        anchorEl={shareAnchor}
+        open={Boolean(shareAnchor)}
+        onClose={() => setShareAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        MenuListProps={{ sx: { width: 300, p: 0.5 } }}
+      >
+        {canEditSheet && (
+          <MenuItem
+            disabled={copyingLink}
+            onClick={() => {
+              setShareAnchor(null);
+              copyApprovalLink();
+            }}
+            sx={shareItemSx}
+          >
+            <Iconify icon="eva:link-2-fill" width={18} sx={{ color: BLUE, mt: 0.25 }} />
+            <ListItemText
+              primary="Copy approval link"
+              secondary="The client approves creators without logging in"
+              primaryTypographyProps={{ fontSize: 13.5, fontWeight: 600 }}
+              secondaryTypographyProps={{ fontSize: 12, whiteSpace: 'normal' }}
+              sx={{ m: 0 }}
+            />
+          </MenuItem>
+        )}
+        {canPreviewAsClient && (
+          <MenuItem
+            onClick={() => {
+              setShareAnchor(null);
+              setPreviewOpen(true);
+            }}
+            sx={shareItemSx}
+          >
+            <Iconify icon="solar:eye-linear" width={18} sx={{ color: BLUE, mt: 0.25 }} />
+            <ListItemText
+              primary="Preview as client"
+              secondary="See the list the way the client does"
+              primaryTypographyProps={{ fontSize: 13.5, fontWeight: 600 }}
+              secondaryTypographyProps={{ fontSize: 12, whiteSpace: 'normal' }}
+              sx={{ m: 0 }}
+            />
+          </MenuItem>
+        )}
+      </Menu>
+
+      <Menu
         anchorEl={columnsAnchor}
         open={Boolean(columnsAnchor)}
         onClose={() => setColumnsAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         // Two columns of compact rows so the list stays short
         MenuListProps={{
           sx: {
@@ -1534,17 +1824,42 @@ export default function MasterlistSheetView({
           },
         }}
       >
+        <MenuItem
+          dense
+          onClick={() => setGrouped((g) => !g)}
+          sx={{ gridColumn: '1 / -1', minHeight: 36, justifyContent: 'space-between', px: 1.25 }}
+        >
+          <Typography sx={{ fontSize: 13 }}>Group by status</Typography>
+          <Switch size="small" checked={grouped} tabIndex={-1} />
+        </MenuItem>
+        <Typography
+          sx={{
+            gridColumn: '1 / -1',
+            borderTop: `1px solid ${BORDER}`,
+            mt: 0.5,
+            pt: 1,
+            pb: 0.5,
+            px: 1.25,
+            fontSize: 11,
+            fontWeight: 600,
+            letterSpacing: '0.06em',
+            textTransform: 'uppercase',
+            color: MUTED,
+          }}
+        >
+          Columns
+        </Typography>
         {orderedColumns.map((c) => {
           // Receipt is admin-only: never shown to clients, so its eye is locked.
           const blocked = Boolean(c.adminOnly);
           const hiddenFromClient = blocked || custom.isClientHidden(c.key);
-          let eyeIcon = 'eva:eye-fill';
+          let eyeIcon = 'solar:eye-linear';
           let eyeHint = 'The client sees this column. Click to hide it from them.';
           if (blocked) {
-            eyeIcon = 'eva:lock-fill';
+            eyeIcon = 'solar:lock-keyhole-minimalistic-linear';
             eyeHint = 'Never shown to clients';
           } else if (hiddenFromClient) {
-            eyeIcon = 'eva:eye-off-fill';
+            eyeIcon = 'solar:eye-closed-linear';
             eyeHint = 'Hidden from the client. Click to show it to them.';
           }
           return (
@@ -1580,7 +1895,7 @@ export default function MasterlistSheetView({
                     }}
                     sx={{ p: 0.5, color: MUTED, '&:hover': { color: BLUE } }}
                   >
-                    <Iconify icon="solar:pen-bold" width={14} />
+                    <Iconify icon="solar:pen-linear" width={14} />
                   </IconButton>
                 </Tooltip>
               )}
@@ -1656,7 +1971,7 @@ export default function MasterlistSheetView({
           borderRadius: 1,
           overflow: 'auto',
           overscrollBehavior: 'contain',
-          maxHeight: 'calc(100vh - 240px)',
+          maxHeight: previewAsClient ? 'calc(90vh - 220px)' : 'calc(100vh - 240px)',
           bgcolor: '#FFFFFF',
         }}
       >
@@ -1668,6 +1983,7 @@ export default function MasterlistSheetView({
             borderSpacing: 0,
             tableLayout: 'fixed',
             width: tableWidth,
+            '--pinned-right': `${showActions ? ACTIONS_W : 0}px`,
             ...bodySx,
           }}
         >
@@ -1719,6 +2035,20 @@ export default function MasterlistSheetView({
                 </Stack>
               </Box>
               {visibleColumns.map((c) => {
+                if (c.key === 'comments') {
+                  return (
+                    <CommentsHead
+                      key={c.key}
+                      label={c.label}
+                      collapsed={commentsCollapsed}
+                      onToggle={toggleCommentsCollapsed}
+                      clientHidden={
+                        custom.canManage && custom.isClientHidden(c.key) ? true : undefined
+                      }
+                      resizeHandle={commentsCollapsed ? null : resizeHandle(c)}
+                    />
+                  );
+                }
                 const sortable = !UNSORTABLE.includes(c.key);
                 return (
                   <Box
@@ -1755,7 +2085,7 @@ export default function MasterlistSheetView({
                       {custom.canManage && !c.adminOnly && custom.isClientHidden(c.key) && (
                         <Tooltip title="Hidden from the client" placement="top">
                           <Iconify
-                            icon="eva:eye-off-fill"
+                            icon="solar:eye-closed-linear"
                             width={14}
                             aria-label="Hidden from the client"
                             sx={{ color: '#AEAEB2', flexShrink: 0 }}
@@ -1782,7 +2112,7 @@ export default function MasterlistSheetView({
                               '&:hover': { color: BLUE },
                             }}
                           >
-                            <Iconify icon="eva:funnel-fill" width={14} />
+                            <Iconify icon="solar:filter-linear" width={14} />
                           </IconButton>
                         </Tooltip>
                       )}
@@ -1825,8 +2155,11 @@ export default function MasterlistSheetView({
                       sx={{
                         cursor: 'pointer',
                         opacity: groupDrag.dragKey === section.key ? 0.5 : 1,
-                        '&:hover td': { bgcolor: '#F2F2F2' },
-                        '& td': groupDrag.dropIndicator(section.key),
+                        '& td': {
+                          bgcolor: section.tint ?? '#FAFAFA',
+                          ...groupDrag.dropIndicator(section.key),
+                        },
+                        '&:hover td': { filter: 'brightness(0.97)' },
                       }}
                     >
                       <Box
@@ -1834,28 +2167,49 @@ export default function MasterlistSheetView({
                         colSpan={2}
                         sx={{
                           ...cellSx,
-                          ...sticky(0),
-                          height: 32,
-                          bgcolor: '#FAFAFA',
+                          ...sticky(0, 3),
+                          top: SHEET_HEAD_SX.height,
+                          height: 40,
                           fontWeight: 600,
-                          fontSize: 12,
-                          borderRight: `2px solid ${BORDER}`,
+                          fontSize: 15,
+                          color: '#221F20',
+                          borderRight: 'none',
                         }}
                       >
                         <Iconify
-                          icon={isCollapsed ? 'eva:chevron-right-fill' : 'eva:chevron-down-fill'}
-                          width={16}
-                          sx={{ color: MUTED, mr: 0.5, verticalAlign: 'middle' }}
+                          icon={isCollapsed ? 'solar:alt-arrow-right-linear' : 'solar:alt-arrow-down-linear'}
+                          width={18}
+                          sx={{ color: '#636366', mr: 0.5, verticalAlign: 'middle' }}
                         />
                         {section.label}
-                        <Box component="span" sx={{ color: MUTED, fontWeight: 400, ml: 1 }}>
+                        <Box
+                          component="span"
+                          sx={{
+                            ml: 1,
+                            px: 0.875,
+                            py: 0.125,
+                            borderRadius: 999,
+                            bgcolor: 'rgba(255, 255, 255, 0.8)',
+                            color: '#636366',
+                            fontSize: 12,
+                            fontWeight: 600,
+                            verticalAlign: 'middle',
+                          }}
+                        >
                           {section.rows.length}
                         </Box>
                       </Box>
                       <Box
                         component="td"
                         colSpan={visibleColumns.length + extraCols}
-                        sx={{ ...cellSx, height: 32, bgcolor: '#FAFAFA', borderRight: 'none' }}
+                        sx={{
+                          ...cellSx,
+                          position: 'sticky',
+                          top: SHEET_HEAD_SX.height,
+                          zIndex: 2,
+                          height: 40,
+                          borderRight: 'none',
+                        }}
                       />
                     </Box>
                   )}
@@ -1936,7 +2290,15 @@ export default function MasterlistSheetView({
                   Total
                 </Box>
                 {visibleColumns.map((c) => (
-                  <Box component="td" key={c.key} sx={{ ...footSx, textAlign: c.align || 'left' }}>
+                  <Box
+                    component="td"
+                    key={c.key}
+                    sx={{
+                      ...footSx,
+                      textAlign: c.align || 'left',
+                      ...(c.key === 'comments' && { ...pinnedCellSx, bottom: 0, zIndex: 3 }),
+                    }}
+                  >
                     {c.key === 'credits' ? totalCredits : ''}
                   </Box>
                 ))}
@@ -1951,18 +2313,23 @@ export default function MasterlistSheetView({
 
       {/* Totals and tier counters, pinned to the bottom of the page */}
       <SheetSummaryBar
-        summary={{
-          total: summary.total,
-          confirmed: summary.confirmed,
-          credits: campaign?.creditsUtilized ?? summary.credits,
-          creditsTotal: campaign?.campaignCredits ?? null,
-        }}
+        creators={{ shown: filtered.length, total: rows.length }}
+        countGroups={countGroups}
+        selectedCount={footerCount}
+        onSelectCount={selectFooterCount}
         tiers={showTierCounts ? tierCounts : NO_TIERS}
-        activeTiers={filters.tier || []}
-        noTierValue={NOT_SET}
-        onToggleTier={(value) => toggleFilter('tier', value)}
         barRef={summaryBarRef}
+        inline={previewAsClient}
       />
+
+      {isAdmin && !previewAsClient && (
+        <ClientPreviewDialog
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+          campaign={campaign}
+          campaignMutate={campaignMutate}
+        />
+      )}
 
       {notes.enabled && (
         <CreatorNotesDrawer
@@ -2113,6 +2480,7 @@ MasterlistSheetView.propTypes = {
   campaign: PropTypes.object.isRequired,
   campaignMutate: PropTypes.func,
   isDisabled: PropTypes.bool,
+  clientPreview: PropTypes.bool,
   publicLink: PropTypes.shape({
     pitches: PropTypes.array,
     tiers: PropTypes.array,
@@ -2124,4 +2492,47 @@ MasterlistSheetView.propTypes = {
     notesByCreator: PropTypes.instanceOf(Map).isRequired,
     onOpenComments: PropTypes.func.isRequired,
   }),
+};
+
+function ClientPreviewDialog({ open, onClose, campaign, campaignMutate }) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      fullWidth
+      maxWidth="xl"
+      PaperProps={{ sx: { height: '90vh', borderRadius: 2 } }}
+    >
+      <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
+        <Iconify icon="solar:eye-linear" width={22} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="h6">Client preview</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            The master list as the client sees it: only the creators and columns they can see,
+            read-only.
+          </Typography>
+        </Box>
+        <IconButton onClick={onClose} aria-label="Close client preview">
+          <Iconify icon="mingcute:close-line" width={20} />
+        </IconButton>
+      </DialogTitle>
+      <DialogContent sx={{ pb: 2 }}>
+        {open && (
+          <MasterlistSheetView
+            campaign={campaign}
+            campaignMutate={campaignMutate}
+            isDisabled
+            clientPreview
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+ClientPreviewDialog.propTypes = {
+  open: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  campaign: PropTypes.object.isRequired,
+  campaignMutate: PropTypes.func,
 };

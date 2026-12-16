@@ -184,7 +184,7 @@ const TABLE_SCROLL_SX = {
   bgcolor: '#FFFFFF',
   borderRadius: 1,
   overflow: 'auto',
-  overscrollBehavior: 'contain',
+  overscrollBehavior: 'none',
   maxHeight: 'calc(100vh - 240px)',
   '&::-webkit-scrollbar': { width: 8, height: 0 },
   '&::-webkit-scrollbar-thumb': { bgcolor: 'rgba(0, 0, 0, 0.2)', borderRadius: 4 },
@@ -2285,37 +2285,38 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
   return (
     <Box>
       <Stack direction="column" spacing={1.5}>
-        {roundsAvailable.length > 1 && (
-          <Stack
-            direction={{ xs: 'column', sm: 'row' }}
-            alignItems={{ sm: 'center' }}
-            justifyContent="space-between"
-            spacing={1.5}
-          >
-            <ScrollTabs
-              tabs={roundsAvailable.map((round) => ({
-                value: round,
-                label: getRoundLabel(round),
-                count: roundCounts[round] || 0,
-              }))}
-              value={activeRound}
-              onChange={setActiveRound}
-            />
-          </Stack>
-        )}
-
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           alignItems={{ sm: 'center' }}
           justifyContent="space-between"
           spacing={1.5}
         >
-          <SheetSearch
-            onSearch={setSearchQuery}
-            inputRef={searchInputRef}
-            initialValue={searchQuery}
-            placeholder="Search creators"
-          />
+          <Stack
+            direction={{ xs: 'column', md: 'row' }}
+            alignItems={{ md: 'center' }}
+            spacing={1.5}
+            sx={{ minWidth: 0 }}
+          >
+            <SheetSearch
+              onSearch={setSearchQuery}
+              inputRef={searchInputRef}
+              initialValue={searchQuery}
+              placeholder="Search creators"
+            />
+            {roundsAvailable.length > 1 && (
+              <Box sx={{ minWidth: 0 }}>
+                <ScrollTabs
+                  tabs={roundsAvailable.map((round) => ({
+                    value: round,
+                    label: getRoundLabel(round),
+                    count: roundCounts[round] || 0,
+                  }))}
+                  value={activeRound}
+                  onChange={setActiveRound}
+                />
+              </Box>
+            )}
+          </Stack>
 
           <Stack direction="row" alignItems="center" spacing={1} sx={{ flexShrink: 0 }}>
             {table.selected.length > 0 && (
