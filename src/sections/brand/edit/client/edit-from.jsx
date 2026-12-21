@@ -1,90 +1,78 @@
-import PropTypes from 'prop-types';
-import React, { useCallback } from 'react';
-import { Controller } from 'react-hook-form';
+import React from 'react';
+import { Controller, useFormContext } from 'react-hook-form';
 import { formatIncompletePhoneNumber } from 'libphonenumber-js';
 
 import { Box, Stack, MenuItem, TextField } from '@mui/material';
 
-// import { Box, Stack, Button, TextField, Typography } from '@mui/material';
+import { RHFSelect, RHFTextField } from 'src/components/hook-form';
 
-import { RHFSelect, RHFTextField, RHFUploadAvatar } from 'src/components/hook-form';
+import { panelSx, PanelHeader } from './client-detail-ui';
 
-const CompanyEditForm = ({ company, fieldsArray, methods }) => {
-  const { control } = fieldsArray;
+const gridSx = {
+  display: 'grid',
+  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)' },
+  gap: 2.5,
+};
 
-  const { setValue } = methods;
-
-  const handleDrop = useCallback(
-    (acceptedFiles) => {
-      const file = acceptedFiles[0];
-      if (!file) return;
-
-      const newFile = Object.assign(file, {
-        preview: URL.createObjectURL(file),
-      });
-
-      setValue('companyLogo', newFile, { shouldValidate: true, shouldDirty: true });
-    },
-    [setValue]
-  );
-
-  const handlePhoneChange = (event, onChange) => {
-    const formattedNumber = formatIncompletePhoneNumber(event.target.value, 'MY');
-    onChange(formattedNumber);
-  };
+const CompanyEditForm = () => {
+  const { control } = useFormContext();
 
   return (
-    <Stack spacing={5} mt={2}>
-      <RHFUploadAvatar name="companyLogo" onDrop={handleDrop} />
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: {
-            xs: 'repeat(1, 1fr)',
-            sm: 'repeat(2, 1fr)',
-          },
-          // mt: 2,
-          gap: 4,
-        }}
-      >
-        <RHFTextField disabled name="companyId" label="Company ID" />
-        <RHFTextField name="companyName" label="Company name" />
-        <RHFTextField name="companyEmail" label="Company email" />
-        <Controller
-          name="companyPhone"
-          control={control}
-          defaultValue=""
-          rules={{ required: 'Phone number is required' }}
-          render={({ field, fieldState }) => (
-            <TextField
-              {...field}
-              placeholder="Phone Number"
-              variant="outlined"
-              fullWidth
-              error={!!fieldState.error}
-              helperText={fieldState.error ? fieldState.error.message : ''}
-              onChange={(event) => handlePhoneChange(event, field.onChange)}
+    <Stack spacing={3}>
+      <Box sx={panelSx}>
+        <PanelHeader title="Company" />
+        <Stack spacing={2.5} sx={{ p: 3 }}>
+          <Box sx={gridSx}>
+            <RHFTextField
+              disabled
+              name="companyId"
+              label="Company ID"
+              inputProps={{ style: { fontFamily: 'ui-monospace, SFMono-Regular, monospace' } }}
             />
-          )}
-        />
-        <RHFTextField name="companyAddress" label="Company address" />
-        <RHFTextField name="companyWebsite" label="Company website" />
-        <RHFTextField name="companyAbout" label="Company about" multiline />
-        <RHFTextField name="companyRegistrationNumber" label="Company registration number" />
-        <RHFSelect name="type" label="Client type">
-          <MenuItem disabled>Select an option</MenuItem>
-          <MenuItem value="agency">Agency</MenuItem>
-          <MenuItem value="directClient">Direct Client</MenuItem>
-        </RHFSelect>
+            <RHFTextField name="companyName" label="Company name" />
+          </Box>
+
+          <RHFTextField name="companyAbout" label="About" multiline minRows={3} />
+
+          <Box sx={gridSx}>
+            <RHFSelect name="type" label="Client type">
+              <MenuItem value="agency">Agency</MenuItem>
+              <MenuItem value="directClient">Direct client</MenuItem>
+            </RHFSelect>
+            <RHFTextField name="companyRegistrationNumber" label="Registration number (optional)" />
+          </Box>
+        </Stack>
+      </Box>
+
+      <Box sx={panelSx}>
+        <PanelHeader title="Contact" />
+        <Box sx={{ p: 3 }}>
+          <Box sx={gridSx}>
+            <RHFTextField name="companyEmail" label="Email" />
+            <Controller
+              name="companyPhone"
+              control={control}
+              defaultValue=""
+              render={({ field, fieldState }) => (
+                <TextField
+                  {...field}
+                  label="Phone"
+                  fullWidth
+                  error={!!fieldState.error}
+                  helperText={fieldState.error?.message}
+                  onChange={(event) =>
+                    field.onChange(formatIncompletePhoneNumber(event.target.value, 'MY'))
+                  }
+                />
+              )}
+            />
+            <RHFTextField name="companyWebsite" label="Website" />
+            <RHFTextField name="companyAddress" label="Address" />
+          </Box>
+        </Box>
       </Box>
     </Stack>
   );
 };
 
 export default CompanyEditForm;
-
-CompanyEditForm.propTypes = {
-  company: PropTypes.object,
-  fieldsArray: PropTypes.object,
-  methods: PropTypes.func,
-};

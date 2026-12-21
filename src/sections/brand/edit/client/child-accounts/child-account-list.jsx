@@ -6,18 +6,14 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { LoadingButton } from '@mui/lab';
 import {
   Box,
-  Card,
   Menu,
-  Table,
   Stack,
   Button,
   Dialog,
   Divider,
   TableRow,
   MenuItem,
-  TableBody,
   TableCell,
-  TableHead,
   TextField,
   Typography,
   IconButton,
@@ -32,13 +28,14 @@ import axiosInstance from 'src/utils/axios';
 import { useAuthContext } from 'src/auth/hooks';
 
 import Iconify from 'src/components/iconify';
-import Scrollbar from 'src/components/scrollbar';
+
+import { UI, Pill, PersonCell } from '../client-detail-ui';
 
 // axiosInstance rejects with the response body (or a string), not the axios error
 const getErrorMessage = (error, fallback) =>
   error?.message || (typeof error === 'string' && error) || fallback;
 
-const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPicActivated }) => {
+const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, onCountChange }) => {
   const router = useRouter();
   const { user, initialize } = useAuthContext();
 
@@ -83,6 +80,10 @@ const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPi
       fetchChildAccounts();
     }
   }, [clientId, fetchChildAccounts]);
+
+  useEffect(() => {
+    onCountChange?.(childAccounts.length);
+  }, [childAccounts.length, onCountChange]);
 
   // Refresh when page becomes visible (user comes back from activation)
   useEffect(() => {
@@ -182,198 +183,37 @@ const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPi
   };
 
   const getStatusChip = (account) => {
-    let status = 'pending';
-    let label = 'Pending';
-
-    if (account.isActive) {
-      status = 'active';
-      label = 'Active';
-    } else if (account.tokenExpiresAt && new Date(account.tokenExpiresAt) < new Date()) {
-      status = 'expired';
-      label = 'Expired';
+    if (account.isActive) return <Pill tone="success">Active</Pill>;
+    if (account.tokenExpiresAt && new Date(account.tokenExpiresAt) < new Date()) {
+      return <Pill tone="danger">Expired</Pill>;
     }
-
-    const statusConfig = {
-      active: { color: '#1ABF66', borderColor: '#1ABF66' },
-      pending: { color: '#FFA902', borderColor: '#FFA902' },
-      expired: { color: '#D4321C', borderColor: '#D4321C' },
-    };
-
-    const config = statusConfig[status];
-
-    return (
-      <Typography
-        variant="caption"
-        sx={{
-          textTransform: 'uppercase',
-          fontWeight: 700,
-          display: 'inline-block',
-          px: 1.5,
-          py: 0.5,
-          fontSize: '0.7rem',
-          border: '1px solid',
-          borderBottom: '3px solid',
-          borderRadius: 0.8,
-          bgcolor: 'white',
-          color: config.color,
-          borderColor: config.borderColor,
-        }}
-      >
-        {label}
-      </Typography>
-    );
+    return <Pill tone="warning">Invited</Pill>;
   };
 
-  const renderTableBody = () => {
-    // No client associated
-    if (!clientId) {
-      return (
-        <TableRow>
-          <TableCell colSpan={5} sx={{ py: 6 }}>
-            <Stack alignItems="center" spacing={1.5}>
-              <Box
-                sx={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: '50%',
-                  bgcolor: '#FEF3F2',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Iconify
-                  icon="solar:link-broken-bold-duotone"
-                  width={32}
-                  sx={{ color: '#F04438' }}
-                />
-              </Box>
-              <Typography variant="subtitle1" color="text.primary" fontWeight={600}>
-                No Client Associated
-              </Typography>
-              <Typography variant="body2" color="text.secondary" textAlign="center" maxWidth={360}>
-                This company doesn&apos;t have an active client account yet. Activate the account
-                first to manage child accounts.
-              </Typography>
-            </Stack>
-          </TableCell>
-        </TableRow>
-      );
-    }
-
-    // PIC not yet activated
-    if (!isPicActivated) {
-      return (
-        <TableRow>
-          <TableCell colSpan={5} sx={{ py: 6 }}>
-            <Stack alignItems="center" spacing={1.5}>
-              <Box
-                sx={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: '50%',
-                  bgcolor: '#FFF8E6',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Iconify icon="solar:hourglass-bold-duotone" width={32} sx={{ color: '#FFA902' }} />
-              </Box>
-              <Typography variant="subtitle1" color="text.primary" fontWeight={600}>
-                Pending Activation
-              </Typography>
-              <Typography variant="body2" color="text.secondary" textAlign="center" maxWidth={360}>
-                The primary account holder must activate their account before child accounts can be
-                invited. Check the Person In Charge tab for status.
-              </Typography>
-            </Stack>
-          </TableCell>
-        </TableRow>
-      );
-    }
-
-    // No child accounts yet
-    if (childAccounts.length === 0) {
-      return (
-        <TableRow>
-          <TableCell colSpan={5} sx={{ py: 6 }}>
-            <Stack alignItems="center" spacing={1.5}>
-              <Box
-                sx={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: '50%',
-                  bgcolor: '#F5F5F5',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Iconify
-                  icon="solar:users-group-rounded-bold-duotone"
-                  width={32}
-                  sx={{ color: '#C4CDD5' }}
-                />
-              </Box>
-              <Typography variant="subtitle1" color="text.primary" fontWeight={600}>
-                No Child Accounts
-              </Typography>
-              <Typography variant="body2" color="text.secondary" textAlign="center" maxWidth={320}>
-                Invite team members to give them access to this client account. They&apos;ll receive
-                an email to set up their login.
-              </Typography>
-            </Stack>
-          </TableCell>
-        </TableRow>
-      );
-    }
-
-    // Render child accounts list
-    return childAccounts.map((account) => (
-      <TableRow
-        key={account.id}
-        sx={{
-          '&:hover': { bgcolor: 'action.hover' },
-          '& td': { borderBottom: '1px solid #EBEBEB' },
-        }}
-      >
+  // Rows only: the People & accounts table in view.jsx owns the header, footer and empty state
+  const renderRows = () =>
+    childAccounts.map((account) => (
+      <TableRow key={account.id}>
         <TableCell>
-          <Typography variant="body2" fontWeight={500}>
-            {account.firstName} {account.lastName}
-          </Typography>
+          <PersonCell
+            name={`${account.firstName ?? ''} ${account.lastName ?? ''}`.trim()}
+            secondary={account.email}
+          />
         </TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary">
-            {account.email}
-          </Typography>
-        </TableCell>
-        <TableCell>{getStatusChip(account)}</TableCell>
-        <TableCell>
-          <Typography variant="body2" color="text.secondary">
-            {new Date(account.invitedAt).toLocaleDateString()}
-          </Typography>
+          <Pill>Child account</Pill>
         </TableCell>
         <TableCell>
-          <IconButton
-            onClick={(e) => handleMenuOpen(e, account)}
-            size="small"
-            sx={{
-              width: 36,
-              height: 36,
-              borderRadius: '8px',
-              border: '1px solid #E7E7E7',
-              boxShadow: '0px -2px 0px 0px #E7E7E7 inset',
-              bgcolor: '#FFFFFF',
-              '&:hover': { bgcolor: '#F5F5F5' },
-            }}
-          >
-            <Iconify icon="eva:more-vertical-fill" />
+          {account.invitedAt ? `Invited ${new Date(account.invitedAt).toLocaleDateString()}` : '—'}
+        </TableCell>
+        <TableCell align="right">{getStatusChip(account)}</TableCell>
+        <TableCell align="right" sx={{ width: 48, pl: 0 }}>
+          <IconButton size="small" onClick={(e) => handleMenuOpen(e, account)}>
+            <Iconify icon="eva:more-vertical-fill" width={18} sx={{ color: UI.muted }} />
           </IconButton>
         </TableCell>
       </TableRow>
     ));
-  };
 
   const impersonateClient = async (email) => {
     try {
@@ -393,43 +233,16 @@ const ChildAccountList = ({ company, inviteDialogOpen, onInviteDialogClose, isPi
 
   return (
     <>
-      <Card sx={{ border: 'none', boxShadow: 'none' }}>
-        <Scrollbar>
-          <Table sx={{ minWidth: 800 }}>
-            <TableHead>
-              <TableRow>
-                {['Name', 'Email', 'Status', 'Invited', 'Actions'].map((label, index, arr) => (
-                  <TableCell
-                    key={label}
-                    sx={{
-                      bgcolor: '#f5f5f5',
-                      color: '#221f20',
-                      fontWeight: 600,
-                      py: 1.5,
-                      whiteSpace: 'nowrap',
-                      borderBottom: 'none',
-                      ...(index === 0 && { borderRadius: '10px 0 0 10px' }),
-                      ...(index === arr.length - 1 && { borderRadius: '0 10px 10px 0' }),
-                    }}
-                  >
-                    {label}
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>{renderTableBody()}</TableBody>
-          </Table>
-        </Scrollbar>
-      </Card>
+      {renderRows()}
 
       {/* Invite Child Account Dialog */}
       <Dialog open={inviteDialogOpen} onClose={handleCloseInviteDialog} maxWidth="sm" fullWidth>
         <Box sx={{ p: 3, pb: 2 }}>
           <Typography fontSize={32} fontFamily="Instrument Serif">
-            Invite Child Account
+            Invite Team Member
           </Typography>
           <Typography variant="body2" color="text.secondary" mt={0.5}>
-            Send an invitation to add a new child account
+            They&apos;ll get an email to set up their own login to this client&apos;s account
           </Typography>
         </Box>
         <Divider sx={{ mx: 2 }} />
@@ -706,7 +519,7 @@ ChildAccountList.propTypes = {
   company: PropTypes.object,
   inviteDialogOpen: PropTypes.bool,
   onInviteDialogClose: PropTypes.func,
-  isPicActivated: PropTypes.bool,
+  onCountChange: PropTypes.func,
 };
 
 export default ChildAccountList;
