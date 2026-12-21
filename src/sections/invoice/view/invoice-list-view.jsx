@@ -198,6 +198,15 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
   const hasPending = (round) =>
     round?.receipts.some((receipt) => receipt.status === 'PENDING_REVIEW');
 
+  // Badge for a held row: why the invoice isn't generated yet
+  const getHeldBadge = (round) => {
+    if (hasPending(round)) return { label: 'Pending review', color: '#B7791F' };
+    if (round?.receipts.some((receipt) => receipt.status === 'REJECTED')) {
+      return { label: 'Receipts rejected', color: COLORS.dangerText };
+    }
+    return { label: 'On hold', color: '#B7791F' };
+  };
+
   const { socket } = useSocketContext();
   useEffect(() => {
     if (!socket || !campId) return undefined;
@@ -1114,6 +1123,7 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                           const claimed = sumReceipts(
                             round.receipts.filter((receipt) => receipt.status !== 'REJECTED')
                           );
+                          const badge = getHeldBadge(round);
                           return (
                             <TableRow
                               key={`held-${round.agreementId}`}
@@ -1182,12 +1192,12 @@ export default function InvoiceListView({ campId, invoices, isDisabled: propIsDi
                                     borderBottom: '3px solid',
                                     borderRadius: 0.8,
                                     bgcolor: 'white',
-                                    color: '#B7791F',
-                                    borderColor: '#B7791F',
+                                    color: badge.color,
+                                    borderColor: badge.color,
                                     whiteSpace: 'nowrap',
                                   }}
                                 >
-                                  On hold
+                                  {badge.label}
                                 </Typography>
                                 {/* Why it's held */}
                                 <ReceiptStatusLine round={round} />

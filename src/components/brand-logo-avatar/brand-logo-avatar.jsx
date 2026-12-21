@@ -14,7 +14,7 @@ export default function BrandLogoAvatar({ src, alt, children, sx, ...other }) {
           bgcolor: 'common.white',
           color: 'text.secondary',
           fontWeight: 600,
-          '& .MuiAvatar-img': { objectFit: 'contain', p: '8%' },
+          '& .MuiAvatar-img': { objectFit: 'cover' },
         },
         ...(Array.isArray(sx) ? sx : [sx]),
         !!src && { bgcolor: 'common.white' },
