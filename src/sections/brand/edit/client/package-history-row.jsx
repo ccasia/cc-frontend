@@ -1,20 +1,36 @@
 import dayjs from 'dayjs';
 import PropTypes from 'prop-types';
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 
-import { Tooltip, TableRow, TableCell, IconButton, Typography } from '@mui/material';
-
-import Iconify from 'src/components/iconify';
+import { Box, Button, TableRow, TableCell, Typography } from '@mui/material';
 
 import PackageEditDialog from './package-edit-dialog';
+import { UI, Pill, smallButtonSx, primaryTextSx } from './client-detail-ui';
 
-const dictionary = {
-  ACTIVE: 'Active',
-  INACTIVE: 'Inactive',
-  EXPIRED: 'Expired',
+const STATUS = {
+  INACTIVE: { label: 'Inactive', tone: 'default' },
+  EXPIRED: { label: 'Expired', tone: 'danger' },
 };
 
-const PackageHistoryRow = ({ row, selected, onEditSuccess }) => {
+export const formatPackageValue = (amount, currency) => {
+  if (amount == null) return '—';
+  const prefix = currency === 'MYR' ? 'RM ' : '$';
+  return `${prefix}${new Intl.NumberFormat(currency === 'MYR' ? 'en-MY' : 'en-SG', {
+    minimumFractionDigits: 2,
+  }).format(amount)}`;
+};
+
+/** "27 days left" / "3 days overdue", and whether it needs attention. */
+export const packageValidity = (expiredAt) => {
+  if (!expiredAt) return { label: '—', tone: null };
+  const days = dayjs(expiredAt).diff(dayjs(), 'day');
+  if (dayjs().isAfter(dayjs(expiredAt), 'date')) {
+    return { label: `${Math.abs(days)} days overdue`, tone: 'danger', days };
+  }
+  return { label: `${days} days left`, tone: days <= 30 ? 'warning' : null, days };
+};
+
+const PackageHistoryRow = ({ row, onEditSuccess }) => {
   const [openEditDialog, setOpenEditDialog] = useState(false);
 
   const {
@@ -27,129 +43,66 @@ const PackageHistoryRow = ({ row, selected, onEditSuccess }) => {
     expiredAt,
     currency,
     status,
-    id,
   } = row;
 
-  const validity = useMemo(() => {
-    if (dayjs().isAfter(dayjs(expiredAt), 'date')) {
-      const overdue = dayjs().diff(dayjs(expiredAt), 'days');
-      return `${overdue} days overdue`;
-    }
-    const remainingdays = dayjs(expiredAt).diff(dayjs(), 'days');
-    return `${remainingdays} days left`;
-  }, [expiredAt]);
+  const used = creditsUsed || 0;
+  const available = Math.max((totalCredits || 0) - used, 0);
+  const validity = packageValidity(expiredAt);
+  const isActive = status === 'ACTIVE';
 
-  const handleOpenEditDialog = () => {
-    setOpenEditDialog(true);
-  };
-
-  const handleCloseEditDialog = () => {
-    setOpenEditDialog(false);
-  };
-
-  const handleEditSuccess = () => {
-    if (onEditSuccess) {
-      onEditSuccess();
-    }
-    handleCloseEditDialog();
-  };
+  const validityColor = {
+    danger: '#B42318',
+    warning: UI.warn,
+  }[validity.tone];
 
   return (
     <>
-      <TableRow
-        hover
-        selected={selected}
-        sx={{
-          '&:hover': { bgcolor: 'action.hover' },
-          '& td': { borderBottom: '1px solid #EBEBEB' },
-        }}
-      >
-        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-          <Typography variant="body2" fontWeight={500}>
-            {subscriptionId || 'None'}
+      <TableRow sx={{ ...(!isActive && { opacity: 0.75 }) }}>
+        <TableCell>
+          <Typography sx={primaryTextSx}>
+            {packageItem?.name || customPackage?.customName || 'Custom package'}
           </Typography>
-        </TableCell>
-
-        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-          <Typography variant="body2" fontWeight={500}>
-            {packageItem?.name || customPackage?.customName}
-          </Typography>
-        </TableCell>
-
-        <TableCell sx={{ whiteSpace: 'nowrap' }}>
-          <Typography variant="body2" color="text.secondary">
-            {currency === 'MYR'
-              ? `RM ${new Intl.NumberFormat('en-MY', { minimumFractionDigits: 2 }).format(packagePrice)}`
-              : `$ ${new Intl.NumberFormat('en-SG', { minimumFractionDigits: 2 }).format(packagePrice)}`}
-          </Typography>
-        </TableCell>
-
-        <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
-            {creditsUsed || 0}
-          </Typography>
-        </TableCell>
-
-        <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
-          <Typography variant="body2" fontWeight={600} color="primary.main">
-            {totalCredits - creditsUsed || 0}
-          </Typography>
-        </TableCell>
-
-        <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
-          <Typography variant="body2" color="text.secondary">
-            {validity}
-          </Typography>
-        </TableCell>
-
-        <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'left' }}>
           <Typography
             variant="caption"
-            sx={{
-              textTransform: 'uppercase',
-              fontWeight: 700,
-              display: 'inline-block',
-              px: 1.5,
-              py: 0.5,
-              fontSize: '0.7rem',
-              border: '1px solid',
-              borderBottom: '3px solid',
-              borderRadius: 0.8,
-              bgcolor: 'white',
-              color: status === 'ACTIVE' ? '#1ABF66' : '#D4321C',
-              borderColor: status === 'ACTIVE' ? '#1ABF66' : '#D4321C',
-            }}
+            sx={{ color: UI.muted, fontFamily: 'ui-monospace, SFMono-Regular, monospace' }}
           >
-            {dictionary[status]}
+            {subscriptionId || '—'}
           </Typography>
         </TableCell>
 
-        <TableCell sx={{ whiteSpace: 'nowrap', textAlign: 'center' }}>
-          <Tooltip title="Edit Package">
-            <IconButton
-              size="small"
-              onClick={handleOpenEditDialog}
-              sx={{
-                width: 36,
-                height: 36,
-                borderRadius: '8px',
-                border: '1px solid #E7E7E7',
-                boxShadow: '0px -2px 0px 0px #E7E7E7 inset',
-                bgcolor: '#FFFFFF',
-                '&:hover': { bgcolor: '#F5F5F5' },
-              }}
-            >
-              <Iconify icon="eva:edit-fill" width={18} />
-            </IconButton>
-          </Tooltip>
+        <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+          {formatPackageValue(packagePrice, currency)}
+        </TableCell>
+
+        <TableCell align="right">{used}</TableCell>
+
+        <TableCell align="right">{available}</TableCell>
+
+        <TableCell sx={{ whiteSpace: 'nowrap' }}>
+          {isActive ? (
+            <Box component="span" sx={{ color: validityColor || 'inherit' }}>
+              {validity.label}
+            </Box>
+          ) : (
+            <Pill tone={STATUS[status]?.tone}>{STATUS[status]?.label || status}</Pill>
+          )}
+        </TableCell>
+
+        <TableCell align="right">
+          <Button onClick={() => setOpenEditDialog(true)} sx={smallButtonSx}>
+            Edit
+          </Button>
         </TableCell>
       </TableRow>
 
-      <PackageEditDialog 
-        open={openEditDialog} 
-        onClose={handleCloseEditDialog} 
+      <PackageEditDialog
+        open={openEditDialog}
+        onClose={() => setOpenEditDialog(false)}
         packageData={row}
-        onSuccess={handleEditSuccess}
+        onSuccess={() => {
+          onEditSuccess?.();
+          setOpenEditDialog(false);
+        }}
       />
     </>
   );
@@ -159,6 +112,5 @@ export default PackageHistoryRow;
 
 PackageHistoryRow.propTypes = {
   row: PropTypes.object,
-  selected: PropTypes.any,
   onEditSuccess: PropTypes.func,
 };
