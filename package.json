@@ -1,7 +1,7 @@
 {
   "name": "cultcreative",
-  "author": "Nexea",
-  "version": "5.7.0",
+  "author": "Cult Creative",
+  "version": "1.0.0",
   "description": "Vite Starter & JavaScript",
   "private": true,
   "type": "module",
