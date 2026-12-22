@@ -23,12 +23,6 @@ const CompanyEditForm = () => {
         <PanelHeader title="Company" />
         <Stack spacing={2.5} sx={{ p: 3 }}>
           <Box sx={gridSx}>
-            <RHFTextField
-              disabled
-              name="companyId"
-              label="Company ID"
-              inputProps={{ style: { fontFamily: 'ui-monospace, SFMono-Regular, monospace' } }}
-            />
             <RHFTextField name="companyName" label="Company name" />
           </Box>
 

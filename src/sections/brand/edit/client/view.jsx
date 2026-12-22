@@ -10,6 +10,7 @@ import {
   Box,
   Tab,
   Tabs,
+  Chip,
   Link,
   Table,
   Stack,
@@ -28,6 +29,7 @@ import {
   Typography,
   DialogContent,
   DialogActions,
+  LinearProgress,
   CircularProgress,
 } from '@mui/material';
 
@@ -61,7 +63,6 @@ import {
   Pill,
   tableSx,
   panelSx,
-  EmptyRow,
   PanelRow,
   PersonCell,
   PanelHeader,
@@ -199,6 +200,8 @@ const CompanyEditView = ({ id }) => {
   const [picDialogOpen, setPicDialogOpen] = useState(false);
   const [picFormData, setPicFormData] = useState({ name: '', email: '', designation: '' });
   const [creditBannerClosed, setCreditBannerClosed] = useState(false);
+  const [stepperStep, setStepperStep] = useState(0);
+  const [stepperDialogOpen, setStepperDialogOpen] = useState(false);
 
   const isAdmin = user?.role === 'superadmin' || user?.role === 'admin';
 
@@ -310,6 +313,36 @@ const CompanyEditView = ({ id }) => {
     reset(companyToForm(company));
   }, [company, reset]);
 
+  // Track what changed for the save bar (Enhancement #5)
+  const watchedValues = watch();
+  const dirtyFields = useMemo(() => {
+    if (!isDirty || !company) return [];
+    const original = companyToForm(company);
+    const labels = {
+      companyLogo: 'Logo changed',
+      companyName: 'Company name updated',
+      companyEmail: 'Email updated',
+      companyPhone: 'Phone updated',
+      companyAddress: 'Address updated',
+      companyWebsite: 'Website updated',
+      companyAbout: 'About updated',
+      companyObjectives: 'Objectives updated',
+      companyRegistrationNumber: 'Registration number updated',
+      type: 'Client type changed',
+    };
+    return Object.entries(labels).reduce((acc, [key, label]) => {
+      const curr = watchedValues[key];
+      const orig = original[key];
+      // For logo, compare by checking if it's a File object (new upload)
+      if (key === 'companyLogo') {
+        if (curr instanceof File || curr?.preview) acc.push(label);
+      } else if (curr !== orig && (curr || orig)) {
+        acc.push(label);
+      }
+      return acc;
+    }, []);
+  }, [isDirty, company, watchedValues]);
+
   const onSubmit = handleSubmit(async (data) => {
     const formData = new FormData();
 
@@ -335,12 +368,19 @@ const CompanyEditView = ({ id }) => {
   });
 
   const handleActivateButtonClick = () => {
-    if (!hasValidPIC) {
-      // Activation needs a PIC to send the email to
-      setPicDialogOpen(true);
+    if (hasValidPIC) {
+      // PIC already exists — skip step 1, go straight to confirmation
+      setStepperStep(1);
     } else {
-      setActivateDialogOpen(true);
+      setStepperStep(0);
     }
+    setStepperDialogOpen(true);
+  };
+
+  const closeStepperDialog = () => {
+    setStepperDialogOpen(false);
+    setPicFormData({ name: '', email: '', designation: '' });
+    setStepperStep(0);
   };
 
   const closePicDialog = () => {
@@ -355,9 +395,9 @@ const CompanyEditView = ({ id }) => {
       enqueueSnackbar('Person In Charge added successfully!', { variant: 'success' });
       closePicDialog();
       mutate();
-      // A new PIC on an account that isn't active yet continues into activation
+      // A new PIC on an account that isn't active yet continues into activation step
       if (!hasActiveClient && isAdmin) {
-        setActivateDialogOpen(true);
+        setStepperStep(1);
       }
     } catch (error) {
       const errorMessage =
@@ -378,6 +418,7 @@ const CompanyEditView = ({ id }) => {
           variant: 'success',
         });
         setActivateDialogOpen(false);
+        closeStepperDialog();
         mutate();
       }
     } catch (error) {
@@ -424,7 +465,7 @@ const CompanyEditView = ({ id }) => {
   const noCreditsLeft = creditSummary.remainingCredits <= 0;
   const picCount = company?.pic?.length || 0;
   const peopleCount = picCount + childAccountCount;
-  const metaLine = [company?.clientId, CLIENT_TYPE_LABEL[company?.type]].filter(Boolean);
+  const metaLine = [CLIENT_TYPE_LABEL[company?.type]].filter(Boolean);
 
   // ---------------------------------------------------------------- header
 
@@ -503,9 +544,21 @@ const CompanyEditView = ({ id }) => {
             )}
           </Stack>
           <Stack direction="row" alignItems="center" spacing={1} sx={{ mt: 0.5 }}>
+            {company?.clientId && (
+              <Typography
+                variant="body2"
+                sx={{
+                  color: UI.muted,
+                  fontFamily: 'ui-monospace, SFMono-Regular, monospace',
+                  fontSize: 13,
+                }}
+              >
+                {company.clientId}
+              </Typography>
+            )}
             {metaLine.map((item, index) => (
               <React.Fragment key={item}>
-                {index > 0 && (
+                {(index > 0 || company?.clientId) && (
                   <Box component="span" sx={{ color: UI.muted }}>
                     ·
                   </Box>
@@ -625,7 +678,38 @@ const CompanyEditView = ({ id }) => {
             </PanelRow>
             <PanelRow label="Package ID">{overviewPackage.subscriptionId || '—'}</PanelRow>
             <PanelRow label="Credits used">
-              {overviewUsed} of {overviewTotal}
+              {(() => {
+                const pct = overviewTotal > 0 ? (overviewUsed / overviewTotal) * 100 : 0;
+                const remaining = overviewTotal > 0 ? ((overviewTotal - overviewUsed) / overviewTotal) * 100 : 0;
+                let barColor = '#1ABF66'; // green
+                if (remaining < 10) barColor = '#E53935'; // red
+                else if (remaining <= 50) barColor = '#F5A623'; // amber
+                return (
+                  <Stack spacing={0.75} sx={{ minWidth: 140 }}>
+                    <Stack direction="row" justifyContent="space-between" alignItems="center">
+                      <Typography sx={{ fontSize: 13, fontWeight: 600, color: UI.ink }}>
+                        {overviewUsed} / {overviewTotal}
+                      </Typography>
+                      <Typography sx={{ fontSize: 12, color: UI.muted }}>
+                        {Math.round(pct)}%
+                      </Typography>
+                    </Stack>
+                    <LinearProgress
+                      variant="determinate"
+                      value={Math.min(pct, 100)}
+                      sx={{
+                        height: 6,
+                        borderRadius: 3,
+                        bgcolor: '#F2F2F4',
+                        '& .MuiLinearProgress-bar': {
+                          borderRadius: 3,
+                          bgcolor: barColor,
+                        },
+                      }}
+                    />
+                  </Stack>
+                );
+              })()}
             </PanelRow>
             <PanelRow label="Validity" last>
               <Box
@@ -637,9 +721,19 @@ const CompanyEditView = ({ id }) => {
             </PanelRow>
           </>
         ) : (
-          <Typography variant="body2" sx={{ color: UI.muted, py: 3 }}>
-            No package is connected yet.
-          </Typography>
+          <Stack alignItems="center" spacing={1.5} sx={{ py: 4 }}>
+            <Iconify icon="eva:archive-outline" width={36} sx={{ color: UI.muted, opacity: 0.5 }} />
+            <Typography variant="body2" sx={{ color: UI.muted }}>
+              No package is connected yet.
+            </Typography>
+            <Button
+              onClick={packageDialog.onTrue}
+              startIcon={<Iconify icon="eva:plus-fill" width={16} />}
+              sx={smallButtonSx}
+            >
+              Add package
+            </Button>
+          </Stack>
         )}
       </Box>
     </Box>
@@ -667,9 +761,19 @@ const CompanyEditView = ({ id }) => {
             </Box>
           ))
         ) : (
-          <Typography variant="body2" sx={{ color: UI.muted, py: 3 }}>
-            No person in charge yet.
-          </Typography>
+          <Stack alignItems="center" spacing={1.5} sx={{ py: 4 }}>
+            <Iconify icon="eva:person-outline" width={36} sx={{ color: UI.muted, opacity: 0.5 }} />
+            <Typography variant="body2" sx={{ color: UI.muted }}>
+              No person in charge yet.
+            </Typography>
+            <Button
+              onClick={() => setPicDialogOpen(true)}
+              startIcon={<Iconify icon="eva:plus-fill" width={16} />}
+              sx={smallButtonSx}
+            >
+              Add PIC
+            </Button>
+          </Stack>
         )}
       </Box>
     </Box>
@@ -714,9 +818,28 @@ const CompanyEditView = ({ id }) => {
         boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
       }}
     >
-      <Typography variant="body2" sx={{ color: '#fff', mr: 2, whiteSpace: 'nowrap' }}>
+      <Typography variant="body2" sx={{ color: '#fff', whiteSpace: 'nowrap' }}>
         Unsaved changes
       </Typography>
+      {dirtyFields.length > 0 && (
+        <Stack direction="row" spacing={0.5} sx={{ flexWrap: 'wrap' }}>
+          {dirtyFields.map((label) => (
+            <Chip
+              key={label}
+              label={label}
+              size="small"
+              sx={{
+                height: 22,
+                fontSize: 11,
+                fontWeight: 500,
+                bgcolor: 'rgba(255,255,255,0.15)',
+                color: '#D1D1D6',
+                '& .MuiChip-label': { px: 1 },
+              }}
+            />
+          ))}
+        </Stack>
+      )}
       <Button
         onClick={() => reset(companyToForm(company))}
         disabled={loading}
@@ -786,9 +909,23 @@ const CompanyEditView = ({ id }) => {
                 onCountChange={setChildAccountCount}
               />
               {peopleCount === 0 && (
-                <EmptyRow colSpan={5}>
-                  No people yet. Add a person in charge to activate this client account.
-                </EmptyRow>
+                <TableRow>
+                  <TableCell colSpan={5} sx={{ py: 5, textAlign: 'center' }}>
+                    <Stack alignItems="center" spacing={1.5}>
+                      <Iconify icon="eva:people-outline" width={36} sx={{ color: UI.muted, opacity: 0.5 }} />
+                      <Typography variant="body2" sx={{ color: UI.muted }}>
+                        No people yet. Add a person in charge to activate this client account.
+                      </Typography>
+                      <Button
+                        onClick={() => setPicDialogOpen(true)}
+                        startIcon={<Iconify icon="eva:plus-fill" width={16} />}
+                        sx={smallButtonSx}
+                      >
+                        Add PIC
+                      </Button>
+                    </Stack>
+                  </TableCell>
+                </TableRow>
               )}
             </TableBody>
           </Table>
@@ -930,7 +1067,7 @@ const CompanyEditView = ({ id }) => {
         onRefresh={handlePackageLinkSuccess}
       />
 
-      {/* PIC Creation Dialog */}
+      {/* PIC Creation Dialog (standalone, e.g. from People tab) */}
       <Dialog open={picDialogOpen} onClose={closePicDialog} maxWidth="sm" fullWidth>
         <Box sx={{ p: 3, pb: 2 }}>
           <Typography fontSize={28} fontFamily="Instrument Serif">
@@ -1001,7 +1138,149 @@ const CompanyEditView = ({ id }) => {
         </DialogActions>
       </Dialog>
 
-      {/* Client Activation Dialog */}
+      {/* Stepper Dialog: Add PIC → Confirm Activation */}
+      <Dialog open={stepperDialogOpen} onClose={closeStepperDialog} maxWidth="sm" fullWidth>
+        <Box sx={{ p: 3, pb: 2 }}>
+          <Typography fontSize={28} fontFamily="Instrument Serif">
+            {stepperStep === 0 ? 'Add Person In Charge' : 'Activate Client Account?'}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {stepperStep === 0
+              ? 'Step 1 of 2 — Provide PIC details to continue'
+              : `Step 2 of 2 — Confirm activation`}
+          </Typography>
+        </Box>
+        <Divider sx={{ mx: 2 }} />
+        <DialogContent sx={{ pt: 3 }}>
+          {stepperStep === 0 ? (
+            <Stack spacing={2.5}>
+              <TextField
+                label="Name"
+                value={picFormData.name}
+                onChange={(e) => setPicFormData({ ...picFormData, name: e.target.value })}
+                fullWidth
+                required
+                placeholder="Enter name"
+              />
+              <TextField
+                label="Email"
+                type="email"
+                value={picFormData.email}
+                onChange={(e) => setPicFormData({ ...picFormData, email: e.target.value })}
+                fullWidth
+                required
+                placeholder="Enter email address"
+              />
+              <TextField
+                label="Designation"
+                value={picFormData.designation}
+                onChange={(e) => setPicFormData({ ...picFormData, designation: e.target.value })}
+                fullWidth
+                required
+                placeholder="e.g., Manager, Director"
+              />
+            </Stack>
+          ) : (
+            <Stack spacing={2}>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                An activation email will be sent to the PIC. They will be able to log in and manage
+                campaigns for this company.
+              </Typography>
+              <Stack direction="row" justifyContent="space-between">
+                <Typography variant="body2" color="text.secondary">
+                  Company Name
+                </Typography>
+                <Typography variant="body2" fontWeight={600}>
+                  {company?.name || 'N/A'}
+                </Typography>
+              </Stack>
+              <Stack direction="row" justifyContent="space-between">
+                <Typography variant="body2" color="text.secondary">
+                  PIC Email
+                </Typography>
+                <Typography variant="body2" fontWeight={600}>
+                  {company?.pic?.[0]?.email || picFormData.email || 'N/A'}
+                </Typography>
+              </Stack>
+              <Stack direction="row" justifyContent="space-between">
+                <Typography variant="body2" color="text.secondary">
+                  Package
+                </Typography>
+                <Typography variant="body2" fontWeight={600}>
+                  {currentPackage?.package?.name ||
+                    currentPackage?.customPackage?.customName ||
+                    'No package assigned'}
+                </Typography>
+              </Stack>
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3, pt: 2 }}>
+          {stepperStep === 0 ? (
+            <>
+              <Button onClick={closeStepperDialog} disabled={loading} sx={dialogCancelSx}>
+                Cancel
+              </Button>
+              <LoadingButton
+                onClick={async () => {
+                  await handleCreatePIC();
+                }}
+                variant="contained"
+                loading={loading}
+                disabled={!picFormData.name || !picFormData.email || !picFormData.designation}
+                sx={{
+                  bgcolor: '#1340FF',
+                  borderRadius: '8px',
+                  border: '1px solid #1a32c4',
+                  borderBottom: '3px solid #102387',
+                  px: 3,
+                  '&:hover': { bgcolor: '#1a32c4' },
+                  '&.Mui-disabled': {
+                    bgcolor: '#E7E7E7',
+                    color: '#8E8E93',
+                    border: '1px solid #E7E7E7',
+                    borderBottom: '3px solid #C4CDD5',
+                  },
+                }}
+              >
+                Next
+              </LoadingButton>
+            </>
+          ) : (
+            <>
+              {!hasValidPIC && (
+                <Button
+                  onClick={() => setStepperStep(0)}
+                  disabled={isActivating}
+                  sx={dialogCancelSx}
+                >
+                  Back
+                </Button>
+              )}
+              <Button onClick={closeStepperDialog} disabled={isActivating} sx={dialogCancelSx}>
+                Cancel
+              </Button>
+              <LoadingButton
+                onClick={handleActivateClient}
+                variant="contained"
+                loading={isActivating}
+                sx={{
+                  bgcolor: '#1ABF66',
+                  borderRadius: '8px',
+                  border: '1px solid #15A35A',
+                  borderBottom: '3px solid #0D8A4A',
+                  px: 3,
+                  '&:hover': { bgcolor: '#15A35A' },
+                }}
+              >
+                Activate
+              </LoadingButton>
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      {/* Legacy Client Activation Dialog (kept for direct activation calls) */}
       <Dialog
         open={activateDialogOpen}
         onClose={() => setActivateDialogOpen(false)}
