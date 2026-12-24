@@ -1,4 +1,5 @@
 import useSWR from 'swr';
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 
 import {
@@ -6,13 +7,12 @@ import {
   Chip,
   Link,
   Stack,
-  Alert,
   Avatar,
   Button,
   Drawer,
   Divider,
+  Skeleton,
   Typography,
-  CircularProgress,
 } from '@mui/material';
 
 import { fetcher, endpoints } from 'src/utils/axios';
@@ -126,10 +126,15 @@ const formatEngagementRate = (rate) =>
  * mode), which unlocks media edges and partnership-history fields.
  */
 export default function SourcingCreatorDrawer({ username, open, onClose, onMessage }) {
-  const { data, isLoading, error } = useSWR(
+  const [retrying, setRetrying] = useState(false);
+  const { data, isLoading, error, mutate } = useSWR(
     open && username ? endpoints.sourcing.creatorDetail(username) : null,
     fetcher,
-    { revalidateOnFocus: false }
+    {
+      revalidateOnFocus: false,
+      onSuccess: () => setRetrying(false),
+      onError: () => setRetrying(false),
+    }
   );
 
   const creator = data || null;
@@ -142,19 +147,105 @@ export default function SourcingCreatorDrawer({ username, open, onClose, onMessa
       anchor="right"
       open={open}
       onClose={onClose}
-      PaperProps={{ sx: { width: { xs: 1, sm: 480 } } }}
+      PaperProps={{
+        sx: {
+          width: { xs: 1, sm: 480 },
+          m: { xs: 0, sm: 1.5 },
+          height: { xs: '100%', sm: 'calc(100% - 24px)' },
+          borderRadius: { xs: 0, sm: '16px' },
+          boxShadow: { xs: 'none', sm: '0 8px 32px rgba(0,0,0,0.12)' },
+        },
+      }}
     >
       <Box sx={{ p: 3 }}>
-        {isLoading && (
-          <Stack alignItems="center" sx={{ py: 10 }}>
-            <CircularProgress size={28} sx={{ color: BLUE }} />
+        {(isLoading || retrying) && (
+          <Stack spacing={3}>
+            {/* Avatar + name */}
+            <Stack direction="row" spacing={2} alignItems="center">
+              <Skeleton variant="circular" width={72} height={72} />
+              <Box sx={{ flexGrow: 1 }}>
+                <Skeleton variant="text" width="60%" height={26} />
+                <Skeleton variant="text" width="40%" height={17} />
+              </Box>
+            </Stack>
+
+            {/* Stats bar */}
+            <Skeleton variant="rounded" height={72} sx={{ borderRadius: '12px' }} />
+
+            {/* Bio */}
+            <Stack spacing={0.5}>
+              <Skeleton variant="text" width="100%" />
+              <Skeleton variant="text" width="85%" />
+              <Skeleton variant="text" width="45%" />
+            </Stack>
+
+            {/* Badges */}
+            <Stack direction="row" spacing={0.75}>
+              <Skeleton variant="rounded" width={64} height={24} sx={{ borderRadius: 12 }} />
+              <Skeleton variant="rounded" width={80} height={24} sx={{ borderRadius: 12 }} />
+              <Skeleton variant="rounded" width={56} height={24} sx={{ borderRadius: 12 }} />
+            </Stack>
+
+            {/* Action buttons */}
+            <Stack direction="row" spacing={1}>
+              <Skeleton variant="rounded" height={40} sx={{ flexGrow: 1, borderRadius: '8px' }} />
+              <Skeleton variant="rounded" width={90} height={40} sx={{ borderRadius: '8px' }} />
+            </Stack>
+
+            {/* Media grid */}
+            <Box>
+              <Skeleton variant="text" width={100} height={17} sx={{ mb: 1 }} />
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 1 }}>
+                {[...Array(6)].map((_, i) => (
+                  <Skeleton
+                    key={i}
+                    variant="rounded"
+                    sx={{ aspectRatio: '1', borderRadius: 1 }}
+                  />
+                ))}
+              </Box>
+            </Box>
           </Stack>
         )}
 
-        {error && (
-          <Alert severity="error">
-            {error?.response?.data?.message || 'Failed to load creator profile'}
-          </Alert>
+        {error && !retrying && (
+          <Stack alignItems="center" spacing={2} sx={{ py: 8, px: 2 }}>
+            <Box
+              sx={{
+                width: 56,
+                height: 56,
+                borderRadius: '50%',
+                bgcolor: '#FEF3F2',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Iconify icon="eva:alert-circle-outline" width={28} sx={{ color: '#D92D20' }} />
+            </Box>
+            <Typography sx={{ color: ONYX, fontSize: 16, fontWeight: 600, textAlign: 'center' }}>
+              Could not load profile
+            </Typography>
+            <Typography
+              sx={{ color: MUTED_GREY, fontSize: 13, lineHeight: '18px', textAlign: 'center' }}
+            >
+              {error?.response?.data?.message ||
+                'Something went wrong while loading this creator. Check your connection and try again.'}
+            </Typography>
+            <Button
+              onClick={() => {
+                setRetrying(true);
+                mutate();
+              }}
+              startIcon={<Iconify icon="eva:refresh-outline" width={18} />}
+              sx={{
+                ...ACTION_BUTTON_SX,
+                mt: 1,
+              }}
+            >
+              Retry
+            </Button>
+          </Stack>
         )}
 
         {creator && (
