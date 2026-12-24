@@ -137,9 +137,13 @@ export const checkPostingLinks = (drafts) => {
 };
 
 // Same rule as the backend's canAddPostingLink
+export const getsPostingLink = (submission) =>
+  Boolean(submission) &&
+  submission.campaign?.campaignType !== 'ugc' &&
+  ['VIDEO', 'PHOTO'].includes(submission.submissionType?.type);
+
 export const canAddPostingLink = (submission) => {
-  if (!submission || submission.campaign?.campaignType === 'ugc') return false;
-  if (!['VIDEO', 'PHOTO'].includes(submission.submissionType?.type)) return false;
+  if (!getsPostingLink(submission)) return false;
   const videoStatus = submission.video?.[0]?.status || 'PENDING';
   return (
     (submission.status === 'APPROVED' && videoStatus === 'APPROVED') ||

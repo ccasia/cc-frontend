@@ -1,12 +1,13 @@
+import { useState } from 'react';
 import PropTypes from 'prop-types';
 
 import { Box, Chip, Stack, Avatar, Tooltip, Typography } from '@mui/material';
 
-import { RouterLink } from 'src/routes/components';
-
 import { useAuthContext } from 'src/auth/hooks';
 
 import CtaButton from 'src/components/cta-button';
+
+import SignInCard from './SignInCard';
 
 // Matches the viewer's media side so the page reads as one dark surface
 const BAR_BG = '#111113';
@@ -71,9 +72,9 @@ export default function ReviewHeader({
   member,
   signedIn,
   signedInWithoutAccess,
-  signInHref,
 }) {
   const { user } = useAuthContext();
+  const [signInAnchor, setSignInAnchor] = useState(null);
 
   let identity = null;
   if (signedIn && user) {
@@ -146,9 +147,17 @@ export default function ReviewHeader({
       )}
 
       {!signedIn && (
-        <CtaButton component={RouterLink} href={signInHref} variant="white">
-          Sign in
-        </CtaButton>
+        <>
+          <CtaButton
+            variant="white"
+            aria-haspopup="dialog"
+            aria-expanded={Boolean(signInAnchor)}
+            onClick={(event) => setSignInAnchor(signInAnchor ? null : event.currentTarget)}
+          >
+            Sign in
+          </CtaButton>
+          <SignInCard anchorEl={signInAnchor} onClose={() => setSignInAnchor(null)} />
+        </>
       )}
     </Stack>
   );
@@ -170,5 +179,4 @@ ReviewHeader.propTypes = {
   }),
   signedIn: PropTypes.bool,
   signedInWithoutAccess: PropTypes.bool,
-  signInHref: PropTypes.string,
 };

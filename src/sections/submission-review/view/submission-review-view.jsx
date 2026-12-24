@@ -6,8 +6,6 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { Box, Stack, Typography, CircularProgress } from '@mui/material';
 
-import { paths } from 'src/routes/paths';
-
 import { useAuthContext } from 'src/auth/hooks';
 
 import Iconify from 'src/components/iconify';
@@ -124,10 +122,6 @@ export default function SubmissionReviewView() {
     []
   );
 
-  const signInHref = `${paths.auth.jwt.login}?returnTo=${encodeURIComponent(
-    `/public/submission-review/${token}`
-  )}`;
-
   let body;
   if (isPending) {
     body = (
@@ -165,7 +159,7 @@ export default function SubmissionReviewView() {
             <SubmissionViewer variant="page" />
           </Box>
           {/* Only signed-out visitors get a sign-in link; a signed-in non-member can't use it */}
-          <IdentifyDialog token={token} signInHref={authenticated ? undefined : signInHref} />
+          <IdentifyDialog token={token} canSignIn={!authenticated} />
         </ViewerSourceProvider>
       </ReviewSocketContext.Provider>
     );
@@ -180,7 +174,6 @@ export default function SubmissionReviewView() {
         member={data?.member}
         signedIn={authenticated}
         signedInWithoutAccess={Boolean(data?.signedInWithoutAccess)}
-        signInHref={signInHref}
       />
       {body}
     </Stack>

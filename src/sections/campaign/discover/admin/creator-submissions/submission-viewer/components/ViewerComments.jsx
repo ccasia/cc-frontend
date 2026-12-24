@@ -21,6 +21,7 @@ import { AnnotationPreviewTooltip } from 'src/components/video-annotation';
 
 import { sectionLabelSx } from '../styles';
 import { EASE_OUT } from '../../utils/constants';
+import { useViewerSource } from '../viewer-source';
 import useCommentSocket from '../hooks/use-comment-socket';
 import useCommentThread from '../hooks/use-comment-thread';
 import useNewCommentIds from '../hooks/use-new-comment-ids';
@@ -113,11 +114,12 @@ const formatCommentTime = (date) => dayjs(date).format('D MMM, h:mm A');
 // ----------------------------------------------------------------------
 
 // Wording for the open reply/edit box, from the comment it belongs to
-const getComposerCopy = (mode, comment) => {
+const getComposerCopy = (mode, comment, sourceMode) => {
   if (mode === 'edit') {
+    const showHint = sourceMode !== 'reviewLink' && comment.user?.role === 'client';
     return {
       submitLabel: 'Save',
-      hint: comment.user?.role === 'client' ? 'The creator sees your version' : undefined,
+      hint: showHint ? 'The creator sees your version' : undefined,
     };
   }
   const replyTo = comment.forwardedBy?.name || comment.user?.name?.split(' ')[0] || 'comment';
@@ -135,8 +137,9 @@ function InlineCommentInput({ comment }) {
   const value = useCreatorSubmissionsStore((s) => s.commentComposer?.text ?? '');
   const busy = useCreatorSubmissionsStore((s) => Boolean(s.commentComposer?.saving));
   const { reply, edit } = useCommentActions(submission);
+  const { mode: sourceMode } = useViewerSource();
   if (!submission) return null;
-  const { submitLabel, placeholder, hint } = getComposerCopy(mode, comment, submission);
+  const { submitLabel, placeholder, hint } = getComposerCopy(mode, comment, sourceMode);
 
   const submit = async () => {
     if (!value.trim() || busy) return;
@@ -252,7 +255,8 @@ DeletedCommentNotice.propTypes = {
 
 // Whether a comment goes out with the next "Send to creator"
 function CreatorDeliveryTag({ comment, canToggle, onToggle }) {
-  if (comment.user?.role === 'creator') return null;
+  const { mode } = useViewerSource();
+  if (mode === 'reviewLink' || comment.user?.role === 'creator') return null;
 
   if (canToggle) {
     const included = comment.isVisibleToCreator !== false;

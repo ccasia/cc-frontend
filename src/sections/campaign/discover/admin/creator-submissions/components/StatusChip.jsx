@@ -6,8 +6,8 @@ import { Stack, alpha, darken } from '@mui/material';
 import StatusDot from './StatusDot';
 import { getStatusChip } from '../utils/utils';
 
-const StatusChip = ({ status }) => {
-  const { label, color } = getStatusChip(status);
+const StatusChip = ({ status, forClient = false }) => {
+  const { label, color } = getStatusChip(status, forClient);
 
   return (
     <Stack
@@ -29,7 +29,7 @@ const StatusChip = ({ status }) => {
         whiteSpace: 'nowrap',
       }}
     >
-      <StatusDot status={status} size={7} />
+      <StatusDot status={status} size={7} forClient={forClient} />
       <span>{label}</span>
     </Stack>
   );
@@ -39,4 +39,5 @@ export default StatusChip;
 
 StatusChip.propTypes = {
   status: PropTypes.string,
+  forClient: PropTypes.bool,
 };
