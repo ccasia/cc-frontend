@@ -1,158 +1,163 @@
-import { isEqual } from 'lodash';
 import PropTypes from 'prop-types';
-import React, { useState, useCallback } from 'react';
+import React, { useMemo } from 'react';
 
 import {
-  Card,
+  Box,
   Table,
+  Button,
+  Collapse,
   TableRow,
-  TableBody,
   TableHead,
+  TableBody,
   TableCell,
-  TableContainer,
-  TablePagination,
 } from '@mui/material';
 
-import { useBoolean } from 'src/hooks/use-boolean';
-
+import Iconify from 'src/components/iconify';
 import Scrollbar from 'src/components/scrollbar';
-import { useTable, TableNoData, TableSelectedAction } from 'src/components/table';
 
+import useUrlState from './use-url-state';
 import PackageHistoryRow from './package-history-row';
+import {
+  UI,
+  tableSx,
+  panelSx,
+  EmptyRow,
+  PanelHeader,
+  PanelFooter,
+  panelBodySx,
+  SectionLabel,
+  linkButtonSx,
+  smallButtonSx,
+} from './client-detail-ui';
 
-const defaultFilters = {
-  name: '',
-};
-
-const TABLE_HEAD = [
-  { id: 'packageId', label: 'Package ID', width: 180 },
-  { id: 'type', label: 'Package type', width: 220 },
-  { id: 'price', label: 'Package Value', width: 180 },
-  { id: 'totalUGCCredits', label: 'Credits Utilized', width: 100 },
-  { id: 'remainingCredits', label: 'Available Credits', width: 88 },
-  { id: 'Validity', label: 'Validity period', width: 100 },
-  { id: 'status', label: 'Status ', width: 50 },
-  { id: 'actions', label: 'Actions', width: 80 },
+const HEAD = [
+  { id: 'package', label: 'Package' },
+  { id: 'value', label: 'Value', align: 'right', width: 160 },
+  { id: 'used', label: 'Used', align: 'right', width: 100 },
+  { id: 'available', label: 'Available', align: 'right', width: 120 },
+  { id: 'validity', label: 'Validity', width: 180 },
+  { id: 'actions', label: '', align: 'right', width: 100 },
 ];
 
-const PackageHistoryList = ({ dataFiltered, onRefresh }) => {
-  const table = useTable({
-    defaultOrderBy: 'packageId',
-    defaultOrder: 'desc',
-    defaultRowsPerPage: 5,
-  });
-  const [filters, setFilters] = useState(defaultFilters);
-  const confirm = useBoolean();
+// Both tables share fixed column widths so the history rows line up under the active ones
+const fixedTableSx = { minWidth: 760, tableLayout: 'fixed', ...tableSx };
 
-  const denseHeight = table.dense ? 56 : 56 + 20;
+const ColumnWidths = () => (
+  <colgroup>
+    {HEAD.map((cell) => (
+      <col key={cell.id} style={cell.width ? { width: cell.width } : undefined} />
+    ))}
+  </colgroup>
+);
 
-  const canReset = !isEqual(defaultFilters, filters);
+const byNewest = (a, b) => new Date(b.createdAt) - new Date(a.createdAt);
 
-  const filteredData = applyFilter({
-    inputData: dataFiltered,
-    filters,
-  });
+const PackageHistoryList = ({ dataFiltered, onRefresh, onAdd }) => {
+  const [historyView, setHistoryView] = useUrlState('history', 'closed', ['open']);
+  const showHistory = historyView === 'open';
 
-  const dataInPage = filteredData.slice(
-    table.page * table.rowsPerPage,
-    table.page * table.rowsPerPage + table.rowsPerPage
+  const all = useMemo(() => [...(dataFiltered || [])].sort(byNewest), [dataFiltered]);
+  const active = useMemo(() => all.filter((sub) => sub.status === 'ACTIVE'), [all]);
+  const past = useMemo(() => all.filter((sub) => sub.status !== 'ACTIVE'), [all]);
+
+  const renderToggle = (
+    <Button
+      disableRipple
+      onClick={() => setHistoryView(showHistory ? 'closed' : 'open')}
+      endIcon={
+        <Iconify
+          icon="eva:chevron-down-fill"
+          width={18}
+          sx={{
+            transition: 'transform 0.25s ease',
+            transform: showHistory ? 'rotate(180deg)' : 'none',
+          }}
+        />
+      }
+      sx={{ ...linkButtonSx, '& .MuiButton-endIcon': { ml: 0.25 } }}
+    >
+      {showHistory ? 'Hide history' : 'View history'}
+    </Button>
   );
 
-  const notFound = (!filteredData?.length && canReset) || !filteredData?.length;
-
-  const handleEditSuccess = useCallback(() => {
-    if (onRefresh) {
-      onRefresh();
-    }
-  }, [onRefresh]);
-
   return (
-    <Card sx={{ border: 'none', boxShadow: 'none' }}>
-      <TableContainer sx={{ overflow: 'unset' }}>
+    <Box sx={panelSx}>
+      <PanelHeader title="Packages">
+        {onAdd && (
+          <Button onClick={onAdd} sx={smallButtonSx}>
+            Add package
+          </Button>
+        )}
+      </PanelHeader>
+
+      <Box sx={panelBodySx}>
         <Scrollbar>
-          <Table sx={{ minWidth: 900 }}>
+          <Table sx={fixedTableSx}>
+            <ColumnWidths />
             <TableHead>
               <TableRow>
-                {TABLE_HEAD.map((item, index) => (
-                  <TableCell
-                    key={item.id}
-                    align="left"
-                    sx={{
-                      bgcolor: '#f5f5f5',
-                      color: '#221f20',
-                      fontWeight: 600,
-                      py: 1.5,
-                      whiteSpace: 'nowrap',
-                      borderBottom: 'none',
-                      ...(index === 0 && { borderRadius: '10px 0 0 10px' }),
-                      ...(index === TABLE_HEAD.length - 1 && { borderRadius: '0 10px 10px 0' }),
-                    }}
-                  >
-                    {item.label}
+                {HEAD.map((cell) => (
+                  <TableCell key={cell.id} align={cell.align}>
+                    {cell.label}
                   </TableCell>
                 ))}
               </TableRow>
             </TableHead>
             <TableBody>
-              {notFound ? (
-                <TableNoData
-                  numSelected={table.selected.length}
-                  numHeaders={TABLE_HEAD.length}
-                  denseHeight={denseHeight}
-                />
+              {active.length ? (
+                active.map((row) => (
+                  <PackageHistoryRow key={row.id} row={row} onEditSuccess={onRefresh} />
+                ))
               ) : (
-                <>
-                  {dataInPage?.map((e) => (
-                    <PackageHistoryRow
-                      row={e}
-                      key={e.id}
-                      selected={table.selected.includes(e.type)}
-                      onEditSuccess={handleEditSuccess}
-                    />
-                  ))}
-                </>
+                <EmptyRow colSpan={HEAD.length}>
+                  {all.length ? 'No active package.' : 'No package is connected yet.'}
+                </EmptyRow>
               )}
             </TableBody>
           </Table>
+
+          <Collapse in={showHistory} timeout="auto" unmountOnExit>
+            {/* Hide history sits here, at the top of the section, above the Edit column */}
+            <Box
+              sx={{
+                pt: 3,
+                pb: 1.25,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                borderTop: `1px solid ${UI.border}`,
+              }}
+            >
+              <SectionLabel sx={{ fontWeight: 600, letterSpacing: 0 }}>History</SectionLabel>
+              {renderToggle}
+            </Box>
+            <Table sx={fixedTableSx}>
+              <ColumnWidths />
+              <TableBody>
+                {past.map((row) => (
+                  <PackageHistoryRow key={row.id} row={row} onEditSuccess={onRefresh} />
+                ))}
+              </TableBody>
+            </Table>
+          </Collapse>
         </Scrollbar>
-      </TableContainer>
-      <TablePagination
-        rowsPerPageOptions={[5, 10, 25]}
-        component="div"
-        count={filteredData.length}
-        rowsPerPage={table.rowsPerPage}
-        page={table.page}
-        onPageChange={table.onChangePage}
-        onRowsPerPageChange={table.onChangeRowsPerPage}
-      />
-      <TableSelectedAction selected={table.selected.length} onDelete={() => confirm.onTrue()} />
-    </Card>
+      </Box>
+
+      <PanelFooter
+        summary={`${active.length} active package${active.length === 1 ? '' : 's'}${
+          past.length ? ` · ${past.length} past` : ''
+        }`}
+      >
+        {past.length > 0 && !showHistory && renderToggle}
+      </PanelFooter>
+    </Box>
   );
 };
 
 export default PackageHistoryList;
 
 PackageHistoryList.propTypes = {
-  dataFiltered: PropTypes.any,
+  dataFiltered: PropTypes.array,
   onRefresh: PropTypes.func,
+  onAdd: PropTypes.func,
 };
-
-function applyFilter({ inputData, filters }) {
-  const { type } = filters;
-
-  let data = inputData ? [...inputData] : [];
-
-  data.sort((a, b) => {
-    const idA = a.id ?? '';
-    const idB = b.id ?? '';
-    if (idA < idB) return 1;
-    if (idA > idB) return -1;
-    return 0;
-  });
-
-  if (type) {
-    data = data.filter((user) => user?.type?.toLowerCase().indexOf(type.toLowerCase()) !== -1);
-  }
-
-  return data;
-}

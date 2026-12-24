@@ -7,22 +7,18 @@ import { LoadingButton } from '@mui/lab';
 import {
   Box,
   Menu,
-  Table,
   Stack,
   Dialog,
   Button,
   Divider,
   MenuItem,
   TableRow,
-  TableBody,
   TableCell,
-  TableHead,
   TextField,
   Typography,
   IconButton,
   DialogContent,
   DialogActions,
-  TableContainer,
 } from '@mui/material';
 
 import { useRouter } from 'src/routes/hooks';
@@ -32,17 +28,10 @@ import axiosInstance from 'src/utils/axios';
 import { useAuthContext } from 'src/auth/hooks';
 
 import Iconify from 'src/components/iconify';
-import Scrollbar from 'src/components/scrollbar';
 
-const TABLE_HEAD = [
-  { id: 'name', label: 'Name', width: 200 },
-  { id: 'email', label: 'Email', width: 200 },
-  { id: 'designation', label: 'Designation', width: 150 },
-  { id: 'status', label: 'Status', width: 100 },
-  { id: 'actions', label: 'Actions', width: 100, textAlign: 'center' },
-];
+import { UI, Pill, PersonCell } from '../client-detail-ui';
 
-const PICList = ({ personIncharge, companyId, onUpdate, handleActivate }) => {
+const PICList = ({ personIncharge, companyId, onUpdate }) => {
   const { user } = useAuthContext();
   const { initialize } = useAuthContext();
   const router = useRouter();
@@ -62,8 +51,6 @@ const PICList = ({ personIncharge, companyId, onUpdate, handleActivate }) => {
   const [resendDialog, setResendDialog] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  const notFound = !personIncharge?.length;
 
   // Fetch user data for each PIC to get their status
   useEffect(() => {
@@ -143,16 +130,13 @@ const PICList = ({ personIncharge, companyId, onUpdate, handleActivate }) => {
     if (statusLoading) {
       return (
         <Box
+          component="span"
           sx={{
-            width: 70,
-            height: 24,
-            borderRadius: 0.8,
-            bgcolor: '#F5F5F5',
-            animation: 'pulse 1.5s ease-in-out infinite',
-            '@keyframes pulse': {
-              '0%, 100%': { opacity: 1 },
-              '50%': { opacity: 0.5 },
-            },
+            display: 'inline-block',
+            width: 64,
+            height: 20,
+            borderRadius: 10,
+            bgcolor: '#F2F2F4',
           }}
         />
       );
@@ -163,34 +147,14 @@ const PICList = ({ personIncharge, companyId, onUpdate, handleActivate }) => {
     const status = userData?.status || 'no_account';
 
     const statusConfig = {
-      active: { color: '#1ABF66', borderColor: '#1ABF66', label: 'Active' },
-      pending: { color: '#FFA902', borderColor: '#FFA902', label: 'Pending' },
-      no_account: { color: '#8E8E93', borderColor: '#C4CDD5', label: 'No Account' },
+      active: { tone: 'success', label: 'Active' },
+      pending: { tone: 'warning', label: 'Invited' },
+      no_account: { tone: 'default', label: 'No account' },
     };
 
     const config = statusConfig[status] || statusConfig.no_account;
 
-    return (
-      <Typography
-        variant="caption"
-        sx={{
-          textTransform: 'uppercase',
-          fontWeight: 700,
-          display: 'inline-block',
-          px: 1.5,
-          py: 0.5,
-          fontSize: '0.7rem',
-          border: '1px solid',
-          borderBottom: '3px solid',
-          borderRadius: 0.8,
-          bgcolor: 'white',
-          color: config.color,
-          borderColor: config.borderColor,
-        }}
-      >
-        {config.label}
-      </Typography>
-    );
+    return <Pill tone={config.tone}>{config.label}</Pill>;
   };
 
   const isPending = (pic) => {
@@ -258,127 +222,24 @@ const PICList = ({ personIncharge, companyId, onUpdate, handleActivate }) => {
 
   return (
     <>
-      <TableContainer sx={{ overflow: 'unset' }}>
-        <Scrollbar>
-          <Table sx={{ minWidth: 600 }}>
-            <TableHead>
-              <TableRow>
-                {TABLE_HEAD.map((item, index) => (
-                  <TableCell
-                    key={item.id}
-                    sx={{
-                      width: item.width,
-                      textAlign: item.textAlign,
-                      bgcolor: '#f5f5f5',
-                      color: '#221f20',
-                      fontWeight: 600,
-                      py: 1.5,
-                      whiteSpace: 'nowrap',
-                      borderBottom: 'none',
-                      ...(index === 0 && { borderRadius: '10px 0 0 10px' }),
-                      ...(index === TABLE_HEAD.length - 1 && { borderRadius: '0 10px 10px 0' }),
-                    }}
-                  >
-                    {item.label}
-                  </TableCell>
-                ))}
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {notFound ? (
-                <TableRow>
-                  <TableCell colSpan={TABLE_HEAD.length} sx={{ py: 6 }}>
-                    <Stack alignItems="center" spacing={1.5}>
-                      <Box
-                        sx={{
-                          width: 64,
-                          height: 64,
-                          borderRadius: '50%',
-                          bgcolor: '#F5F5F5',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <Iconify
-                          icon="solar:user-id-bold-duotone"
-                          width={32}
-                          sx={{ color: '#C4CDD5' }}
-                        />
-                      </Box>
-                      <Typography variant="subtitle1" color="text.primary" fontWeight={600}>
-                        No Person In Charge
-                      </Typography>
-                      <Typography
-                        variant="body2"
-                        color="text.secondary"
-                        textAlign="center"
-                        maxWidth={320}
-                      >
-                        A PIC will be added when you{' '}
-                        <Box
-                          component="span"
-                          onClick={handleActivate}
-                          variant="body2"
-                          sx={{ textDecoration: 'underline', cursor: 'pointer', color: '#1340FF' }}
-                        >
-                          activate
-                        </Box>{' '}
-                        the client account. They&apos;ll receive an invitation to set up their
-                        access.
-                      </Typography>
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              ) : (
-                personIncharge?.map((item) => (
-                  <TableRow
-                    key={item.id}
-                    sx={{
-                      '&:hover': { bgcolor: 'action.hover' },
-                      '& td': { borderBottom: '1px solid #EBEBEB' },
-                    }}
-                  >
-                    <TableCell>
-                      <Typography variant="body2" fontWeight={500}>
-                        {item?.name || 'None'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {item?.email || 'None'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>
-                      <Typography variant="body2" color="text.secondary">
-                        {item?.designation || 'None'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{getStatusChip(item)}</TableCell>
-                    <TableCell style={{ textAlign: 'center' }}>
-                      <IconButton
-                        onClick={(e) => handleMenuOpen(e, item)}
-                        size="small"
-                        sx={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: '8px',
-                          border: '1px solid #E7E7E7',
-                          boxShadow: '0px -2px 0px 0px #E7E7E7 inset',
-                          bgcolor: '#FFFFFF',
-                          '&:hover': { bgcolor: '#F5F5F5' },
-                        }}
-                      >
-                        <Iconify icon="eva:more-vertical-fill" />
-                      </IconButton>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </Scrollbar>
-      </TableContainer>
+      {/* Rows only: the People & accounts table in view.jsx owns the header and footer */}
+      {personIncharge?.map((item) => (
+        <TableRow key={item.id}>
+          <TableCell>
+            <PersonCell name={item?.name} secondary={item?.email} />
+          </TableCell>
+          <TableCell>
+            <Pill tone="info">PIC</Pill>
+          </TableCell>
+          <TableCell>{item?.designation || '—'}</TableCell>
+          <TableCell align="right">{getStatusChip(item)}</TableCell>
+          <TableCell align="right" sx={{ width: 48, pl: 0 }}>
+            <IconButton size="small" onClick={(e) => handleMenuOpen(e, item)}>
+              <Iconify icon="eva:more-vertical-fill" width={18} sx={{ color: UI.muted }} />
+            </IconButton>
+          </TableCell>
+        </TableRow>
+      ))}
 
       {/* Edit PIC Dialog */}
       <Dialog open={editDialog} onClose={() => setEditDialog(false)} maxWidth="sm" fullWidth>
@@ -617,5 +478,4 @@ PICList.propTypes = {
   personIncharge: PropTypes.array,
   companyId: PropTypes.string,
   onUpdate: PropTypes.func,
-  handleActivate: PropTypes.func,
 };
