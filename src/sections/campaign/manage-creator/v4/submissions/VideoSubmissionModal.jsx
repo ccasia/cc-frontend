@@ -26,13 +26,9 @@ import { useAuthContext } from 'src/auth/hooks';
 import { getStatusColor } from 'src/contants/statusColors';
 
 import Iconify from 'src/components/iconify';
+import { VIDEO_FRAME_ATTR } from 'src/components/video-toolbar';
+import { AnnotationCanvas } from 'src/components/video-annotation';
 import { DarkGlassTooltip } from 'src/components/tooltip/glass-tooltip';
-import { VIDEO_FRAME_ATTR, videoToolbarButtonSx } from 'src/components/video-toolbar';
-import {
-  AnnotationCanvas,
-  AnnotationEditor,
-  useAnnotationDraft,
-} from 'src/components/video-annotation';
 
 import FeedbackTimeline from './feedback-timeline';
 import ModalVideoToolbar from './modal-video-toolbar';
@@ -106,9 +102,6 @@ const VideoSubmissionModal = ({
 
   const [viewedAnnotation, setViewedAnnotation] = useState(null);
   const [videoAspect, setVideoAspect] = useState(null);
-  // A client's drawing in progress, posted with their next feedback comment
-  const drawing = useAnnotationDraft();
-  const { close: closeDrawing } = drawing;
 
   // Fullscreen goes on the player box, not the <video>, so a shown drawing (an overlay in
   // the box) stays visible. The native fullscreen button is hidden where this works.
@@ -130,27 +123,9 @@ const VideoSubmissionModal = ({
     else videoFrameRef.current?.requestFullscreen()?.catch(() => {});
   };
 
-  // While drawing, the frame can't change underneath: an empty drawing just closes, a
-  // drawn one keeps the frame (returns false) so it isn't lost
-  const leaveDrawing = () => {
-    if (!drawing.active) return true;
-    if (drawing.shapes.length) return false;
-    closeDrawing();
-    return true;
-  };
-
-  // Pauses and opens the drawing tools on the current frame
-  const startDrawing = () => {
-    const el = modalVideoRef.current;
-    if (!el) return;
-    el.pause();
-    setViewedAnnotation(null);
-    drawing.start(Math.round(el.currentTime * 1000));
-  };
-
   const showAnnotation = (annotation) => {
     const el = modalVideoRef.current;
-    if (!el || !Number.isInteger(annotation?.frameTimeMs) || !leaveDrawing()) return;
+    if (!el || !Number.isInteger(annotation?.frameTimeMs)) return;
     el.pause();
     const seconds = annotation.frameTimeMs / 1000;
     el.currentTime = seconds;
@@ -160,14 +135,14 @@ const VideoSubmissionModal = ({
 
   const seekModalVideo = (seconds) => {
     const el = modalVideoRef.current;
-    if (!el || !leaveDrawing()) return;
+    if (!el) return;
     el.currentTime = seconds;
     setModalCurrentTime(seconds);
   };
 
   const toggleModalPlay = () => {
     const el = modalVideoRef.current;
-    if (!el || drawing.active) return;
+    if (!el) return;
     if (el.paused) el.play()?.catch(() => {});
     else el.pause();
   };
@@ -178,7 +153,7 @@ const VideoSubmissionModal = ({
 
   const handleModalSeek = (timeStr) => {
     const el = modalVideoRef.current;
-    if (!el || !leaveDrawing()) return;
+    if (!el) return;
     const wasPaused = el.paused;
     const seconds = parseTimeToSeconds(timeStr);
     el.currentTime = seconds;
@@ -199,8 +174,7 @@ const VideoSubmissionModal = ({
   // A drawing belongs to one frame of one video
   useEffect(() => {
     setViewedAnnotation(null);
-    closeDrawing();
-  }, [open, submission?.id, videoPage, closeDrawing]);
+  }, [open, submission?.id, videoPage]);
 
   const refreshSubmission = async () => {
     if (!submission?.id || isDemoSubmission) return;
@@ -408,18 +382,6 @@ const VideoSubmissionModal = ({
     'CHANGES_REQUIRED',
   ];
   const isProcessing = isClientDemo && clientDemoProcessingStatuses.includes(submissionStatus);
-  // Same statuses the client's feedback box is open in (and the backend allows drawings in)
-  // and only until the client's feedback window closes, when their feedback box locks too
-  const feedbackWindowClosed =
-    Boolean(currentVideo?.feedbackDeadline) &&
-    new Date(currentVideo.feedbackDeadline).getTime() <= Date.now();
-  const canClientDraw =
-    isClient &&
-    !isClientDemo &&
-    useToolbar &&
-    !isPastVideo &&
-    !feedbackWindowClosed &&
-    ['SENT_TO_CLIENT', 'CLIENT_FEEDBACK'].includes(submissionStatus);
 
   const getModalStatusColor = (status) => {
     if (isCreator) {
@@ -533,8 +495,6 @@ const VideoSubmissionModal = ({
       <Modal
         open={open}
         onClose={isClient ? handleModalCloseRequest : onClose}
-        // Esc leaves drawing mode rather than closing the modal
-        disableEscapeKeyDown={drawing.active}
         closeAfterTransition
         slots={{ backdrop: Backdrop }}
         slotProps={{
@@ -1038,7 +998,7 @@ const VideoSubmissionModal = ({
                         }
                         preload="metadata"
                         playsInline
-                        onClick={useToolbar && !drawing.active ? toggleModalPlay : undefined}
+                        onClick={useToolbar ? toggleModalPlay : undefined}
                         onTimeUpdate={(e) => setModalCurrentTime(e.target.currentTime)}
                         onVolumeChange={(e) => setMuted(e.target.muted)}
                         onPause={() => setIsPlaying(false)}
@@ -1132,11 +1092,7 @@ const VideoSubmissionModal = ({
                   </>
                 )}
 
-                {videoUrl && !isProcessing && (
-                  <AnnotationEditor draft={drawing} aspect={videoAspect ?? undefined} />
-                )}
-
-                {videoUrl && !isProcessing && useToolbar && !drawing.active && (
+                {videoUrl && !isProcessing && useToolbar && (
                   <ModalVideoToolbar
                     submissionId={effectiveSubmission.id}
                     videoId={currentVideo?.id}
@@ -1149,20 +1105,6 @@ const VideoSubmissionModal = ({
                     onToggleMute={toggleModalMute}
                     onFullscreen={canFrameFullscreen ? toggleFrameFullscreen : undefined}
                     onShowAnnotation={showAnnotation}
-                    actions={
-                      canClientDraw && (
-                        <DarkGlassTooltip title="Draw on frame" placement="top">
-                          <IconButton
-                            size="small"
-                            aria-label="Draw on frame"
-                            onClick={startDrawing}
-                            sx={videoToolbarButtonSx}
-                          >
-                            <Iconify icon="solar:pen-bold" width={18} />
-                          </IconButton>
-                        </DarkGlassTooltip>
-                      )
-                    }
                   />
                 )}
               </Box>
@@ -1215,22 +1157,10 @@ const VideoSubmissionModal = ({
                     }
                   },
                   onPause: () => modalVideoRef.current?.pause(),
-                  // The drawn frame stays put while drawing
-                  onPlay: () => !drawing.active && modalVideoRef.current?.play(),
+                  onPlay: () => modalVideoRef.current?.play(),
                   showAnnotation,
                   // For hover previews of drawings (the frame they were drawn on)
                   currentVideoUrl: videoUrl,
-                  // Clients can draw on a frame while the video is with them for review
-                  // (desktop only: the frame is too small to draw on with phone controls)
-                  annotationDraft: canClientDraw
-                    ? {
-                        active: drawing.active,
-                        frameMs: drawing.frameMs,
-                        start: startDrawing,
-                        close: closeDrawing,
-                        getPayload: () => drawing.getPayload(videoAspect),
-                      }
-                    : null,
                 });
               }
               if (React.isValidElement(rightSideContent)) {
