@@ -13,6 +13,21 @@ export const STATUS_CHIP = {
   REJECTED: { label: 'Rejected', color: '#FF5630' },
 };
 
+export const CLIENT_STATUS_CHIP = {
+  NOT_STARTED: { label: 'Not Started', color: '#8E8E93' },
+  IN_PROGRESS: { label: 'In Progress', color: '#8A5AFE' },
+  PENDING_REVIEW: { label: 'In Progress', color: '#8A5AFE' },
+  CHANGES_REQUIRED: { label: 'In Progress', color: '#8A5AFE' },
+  SENT_TO_ADMIN: { label: 'Sent to Admin', color: '#8A5AFE' },
+  CLIENT_FEEDBACK: { label: 'In Review', color: '#8A5AFE' },
+  SENT_TO_CLIENT: { label: 'Pending Review', color: '#FFC702' },
+  APPROVED: { label: 'Approved', color: '#1ABF66' },
+  CLIENT_APPROVED: { label: 'Approved', color: '#1ABF66' },
+  APPROVE_LINK: { label: 'Approved', color: '#1ABF66' },
+  REJECTED: { label: 'Approved', color: '#1ABF66' },
+  POSTED: { label: 'Posted', color: '#1ABF66' },
+};
+
 export const TYPE_LABEL = {
   VIDEO: 'Video',
   PHOTO: 'Photos',

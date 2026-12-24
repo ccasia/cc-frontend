@@ -7,8 +7,6 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { Box, Grow, Link, Paper, Stack, Popper, Divider, IconButton, Typography } from '@mui/material';
 
-import { RouterLink } from 'src/routes/components';
-
 import axiosInstance, { endpoints } from 'src/utils/axios';
 
 import Iconify from 'src/components/iconify';
@@ -17,8 +15,18 @@ import FormProvider, { RHFCode, RHFTextField } from 'src/components/hook-form';
 
 import { useCreatorSubmissionsStore } from 'src/sections/campaign/discover/admin/creator-submissions/store/use-creator-submissions-store';
 
+import SignInForm from './SignInForm';
 import { submissionReviewKey } from '../hooks/use-submission-review';
 import { settleIdentity, useReviewIdentityStore } from '../review-identity-store';
+import {
+  EDGE,
+  ACCENT,
+  CARD_WIDTH,
+  cardPaperSx,
+  cardPopperSx,
+  transformOrigin,
+  POPPER_MODIFIERS,
+} from './review-card';
 
 const detailsSchema = Yup.object({
   name: Yup.string().trim().required('Please enter your name').max(100),
@@ -35,24 +43,12 @@ const codeSchema = Yup.object({
     .matches(/^\d{6}$/, 'Enter the 6-digit code'),
 });
 
-const EDGE = 12;
-const CARD_WIDTH = 360;
 const TITLE_ID = 'review-identify-title';
-const ACCENT = '#1340FF';
 
-// Lifted well off the page: it floats over the comments with no backdrop behind it
-const CARD_SHADOW =
-  '0 24px 56px -8px rgba(17, 17, 19, 0.36), 0 8px 20px -4px rgba(17, 17, 19, 0.18), 0 0 0 1px rgba(17, 17, 19, 0.04)';
-
-// Above the button pressed when there's room, else below; kept inside the window
-const POPPER_MODIFIERS = [
-  { name: 'offset', options: { offset: [0, 10] } },
-  { name: 'flip', options: { fallbackPlacements: ['bottom-end', 'top-start', 'bottom-start'] } },
-  { name: 'preventOverflow', options: { padding: EDGE } },
-];
-
-const transformOrigin = (placement = 'top-end') =>
-  `${placement.startsWith('top') ? 'bottom' : 'top'} ${placement.endsWith('start') ? 'left' : 'right'}`;
+const STEP_TITLES = {
+  details: 'Let others know who you are',
+  code: 'Check your email',
+};
 
 const noteSx = { fontSize: 12, color: '#8A8A92' };
 const errorSx = { fontSize: 12.5, color: 'error.main' };
@@ -74,7 +70,7 @@ function useSecondsUntil(timestamp) {
 // ----------------------------------------------------------------------
 
 // Step 1: name + email, then a code is emailed
-function DetailsStep({ token, details, signInHref, onCodeSent }) {
+function DetailsStep({ token, details, onSignIn, onCodeSent }) {
   const methods = useForm({ resolver: yupResolver(detailsSchema), defaultValues: details });
   const {
     setError,
@@ -134,10 +130,15 @@ function DetailsStep({ token, details, signInHref, onCodeSent }) {
           )}
         </CtaButton>
 
-        {signInHref && (
+        {onSignIn && (
           <Typography sx={{ fontSize: 12.5, color: '#6E6E76' }}>
             Have a Cult Creative account?{' '}
-            <Link component={RouterLink} href={signInHref} sx={{ color: ACCENT }}>
+            <Link
+              component="button"
+              type="button"
+              onClick={onSignIn}
+              sx={{ color: ACCENT, verticalAlign: 'baseline' }}
+            >
               Sign in
             </Link>
           </Typography>
@@ -159,7 +160,7 @@ function DetailsStep({ token, details, signInHref, onCodeSent }) {
 DetailsStep.propTypes = {
   token: PropTypes.string.isRequired,
   details: PropTypes.shape({ name: PropTypes.string, email: PropTypes.string }).isRequired,
-  signInHref: PropTypes.string,
+  onSignIn: PropTypes.func,
   onCodeSent: PropTypes.func.isRequired,
 };
 
@@ -285,7 +286,8 @@ CodeStep.propTypes = {
  * them; verifying carries on with the action they started and covers every review link in this
  * browser for 7 days. A client whose account uses that email acts as their account.
  */
-export default function IdentifyDialog({ token, signInHref }) {
+export default function IdentifyDialog({ token, canSignIn }) {
+  const queryClient = useQueryClient();
   const open = useReviewIdentityStore((s) => s.open);
   const anchorEl = useReviewIdentityStore((s) => s.anchorEl);
   // The corner card fits inside the review panel on desktop, which can be as narrow as 320px
@@ -303,6 +305,13 @@ export default function IdentifyDialog({ token, signInHref }) {
   }, [open]);
 
   const close = () => settleIdentity(false);
+
+  const cardSx = { ...cardPaperSx, overflow: 'hidden' };
+
+  const handleSignedIn = async () => {
+    await queryClient.invalidateQueries({ queryKey: submissionReviewKey(token) });
+    settleIdentity(true);
+  };
 
   const handleCodeSent = (sentTo, resendAfter, sentNotice = null) => {
     setDetails(sentTo);
@@ -322,18 +331,11 @@ export default function IdentifyDialog({ token, signInHref }) {
       close();
     },
   };
-  const paperSx = {
-    borderRadius: 1.5,
-    border: '1px solid #E2E2E6',
-    boxShadow: CARD_SHADOW,
-    color: '#17171A',
-  };
-
-  const content = (
+  let content = (
     <>
       <Stack direction="row" alignItems="center" sx={{ pl: 2.25, pr: 1, py: 1.25 }}>
         <Typography id={TITLE_ID} sx={{ fontSize: 14, fontWeight: 600, flex: 1 }}>
-          {step === 'code' ? 'Check your email' : 'Let others know who you are'}
+          {STEP_TITLES[step]}
         </Typography>
         <IconButton size="small" aria-label="Close" onClick={close}>
           <Iconify icon="eva:close-fill" width={18} />
@@ -342,7 +344,15 @@ export default function IdentifyDialog({ token, signInHref }) {
 
       <Divider sx={{ borderColor: '#EDEDF0' }} />
 
-      {step === 'code' ? (
+      {step === 'details' && (
+        <DetailsStep
+          token={token}
+          details={details}
+          onSignIn={canSignIn ? () => setStep('signin') : undefined}
+          onCodeSent={handleCodeSent}
+        />
+      )}
+      {step === 'code' && (
         <CodeStep
           token={token}
           details={details}
@@ -351,16 +361,20 @@ export default function IdentifyDialog({ token, signInHref }) {
           onResent={(resendAfter) => setResendAt(Date.now() + resendAfter * 1000)}
           onChangeEmail={() => setStep('details')}
         />
-      ) : (
-        <DetailsStep
-          token={token}
-          details={details}
-          signInHref={signInHref}
-          onCodeSent={handleCodeSent}
-        />
       )}
     </>
   );
+
+  if (step === 'signin') {
+    content = (
+      <SignInForm
+        titleId={TITLE_ID}
+        onSignedIn={handleSignedIn}
+        onClose={close}
+        onBack={() => setStep('details')}
+      />
+    );
+  }
 
   if (anchorEl) {
     return (
@@ -370,14 +384,11 @@ export default function IdentifyDialog({ token, signInHref }) {
         placement="top-end"
         modifiers={POPPER_MODIFIERS}
         transition
-        sx={{
-          zIndex: (theme) => theme.zIndex.modal,
-          width: `min(${CARD_WIDTH}px, calc(100vw - ${EDGE * 2}px))`,
-        }}
+        sx={cardPopperSx}
       >
         {({ TransitionProps, placement }) => (
           <Grow {...TransitionProps} style={{ transformOrigin: transformOrigin(placement) }}>
-            <Paper {...paperProps} sx={paperSx}>
+            <Paper {...paperProps} sx={cardSx}>
               {content}
             </Paper>
           </Grow>
@@ -391,7 +402,7 @@ export default function IdentifyDialog({ token, signInHref }) {
       <Paper
         {...paperProps}
         sx={{
-          ...paperSx,
+          ...cardSx,
           position: 'fixed',
           zIndex: (theme) => theme.zIndex.modal,
           bottom: EDGE,
@@ -408,5 +419,5 @@ export default function IdentifyDialog({ token, signInHref }) {
 
 IdentifyDialog.propTypes = {
   token: PropTypes.string.isRequired,
-  signInHref: PropTypes.string,
+  canSignIn: PropTypes.bool,
 };
