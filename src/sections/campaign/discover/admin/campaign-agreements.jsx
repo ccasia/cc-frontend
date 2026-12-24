@@ -599,7 +599,12 @@ function AgreementRowContent({
         const tierData = getTierDataForItem(item);
         const tierPlatform = resolveTierPlatformForDisplay(item, campaign);
         const creditsLabel = getRowCreditsLabel(item, tierData);
-        const creditsSx = { color: '#8e8e93', display: 'block', whiteSpace: 'nowrap' };
+        const creditsSx = {
+          color: 'text.secondary',
+          lineHeight: 1.35,
+          display: 'block',
+          whiteSpace: 'nowrap',
+        };
 
         return (
           <TableCell
@@ -628,21 +633,17 @@ function AgreementRowContent({
                     {tierData.name}
                   </Typography>
                 </Stack>
-                <Typography
-                  variant="caption"
-                  sx={{
-                    color: 'text.secondary',
-                    lineHeight: 1.35,
-                    display: 'block',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {tierData.creditsPerVideo} credit
-                  {tierData.creditsPerVideo !== 1 ? 's' : ''}
+                <Typography variant="caption" sx={creditsSx}>
+                  {creditsLabel}
                 </Typography>
               </Stack>
             ) : (
-              <Typography variant="body2">-</Typography>
+              <Typography
+                variant={creditsLabel ? 'caption' : 'body2'}
+                sx={creditsLabel ? creditsSx : undefined}
+              >
+                {creditsLabel || '-'}
+              </Typography>
             )}
           </TableCell>
         );
@@ -1600,9 +1601,6 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     return mutateAgreements();
   }, [campaign?.id, mutateAgreements]);
 
-  // Saved counters can be stale (older data, or changes made before every path recounted)
-  useSyncCampaignCredits(campaign, campaignMutate);
-
   // Combine the agreements data with submission status
   const combinedData = useMemo(() => {
     if (!data || !submissions || loadingSubmissions) return data;
@@ -1712,7 +1710,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
     [pitchApprovedAgreements, activeRound]
   );
 
-  // Round + status filters only. The footer totals read this, so searching never changes them.
+  // Round + column filters only. The footer totals read this, so searching never changes them.
   const unsearchedData = useMemo(() => {
     if (!roundScopedAgreements) return [];
 
@@ -1721,22 +1719,18 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       outreach: (item) => item.outreachStatus || NOT_SET,
       tier: (item) => getTierDataForItem(item)?.name || NOT_SET,
     };
-    let result = roundScopedAgreements.filter((item) =>
+    return roundScopedAgreements.filter((item) =>
       Object.entries(filters).every(
         ([key, chosen]) => !chosen?.length || chosen.includes(filterValue[key](item))
       )
     );
+  }, [filters, roundScopedAgreements, getTierDataForItem]);
 
-    // Search functionality
-    if (searchQuery?.trim()) {
-      const query = searchQuery.toLowerCase().trim();
-      result = result.filter((item) => {
-        const creatorName = (item.user?.name || '').toLowerCase();
-        const creatorEmail = (item.user?.email || '').toLowerCase();
-
-        return creatorName.includes(query) || creatorEmail.includes(query);
-      });
-    }
+  const filteredData = useMemo(() => {
+    const query = searchQuery?.trim().toLowerCase();
+    const result = query
+      ? unsearchedData.filter((item) => matchesSearch(item, query))
+      : unsearchedData;
 
     const byAdded = [...result].sort(
       (a, b) =>
@@ -1778,7 +1772,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
       .map((item) => ({ item, v: sortValue(item) }))
       .sort((a, b) => compareSortValues(a.v, b.v, sort.dir))
       .map(({ item }) => item);
-  }, [filters, sort, roundScopedAgreements, searchQuery, getTierDataForItem]);
+  }, [unsearchedData, searchQuery, sort, getTierDataForItem]);
 
   const statusLabels = useMemo(
     () => [...new Set(filteredData.map((item) => getAgreementStatus(item).text))],
@@ -2558,6 +2552,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           onClose={() => setColumnFilter(null)}
         />
       </Stack>
+
       <AgreementDialog
         open={dialog.value}
         onClose={dialog.onFalse}
@@ -2585,6 +2580,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           setSubmissions(response.data);
         }}
       />
+
       <Dialog open={feedbackDialog.value} onClose={feedbackDialog.onFalse} maxWidth="xs" fullWidth>
         <FormProvider methods={methods} onSubmit={onSubmitFeedback}>
           <DialogTitle>Feedback</DialogTitle>
@@ -2679,6 +2675,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         campaignMutate={campaignMutate}
         agreementsMutate={mutateAgreements}
       />
+
       {/* Turning receipts on while the round's invoice is still a draft deletes that draft */}
       <RegenerateInvoiceDialog
         warning={regenerateWarning}
@@ -2687,6 +2684,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
         onClose={() => setRegenerateWarning(null)}
         onConfirm={() => handleToggleReceiptRequired(regenerateWarning.item, true, true)}
       />
+
       <SendAdditionalAgreementModal
         open={sendAdditionalDialog.value}
         onClose={sendAdditionalDialog.onFalse}
@@ -2703,6 +2701,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           if (campaignMutate) await campaignMutate();
         }}
       />
+
       <SendBulkAgreementModal
         open={sendBulkDialog.value}
         onClose={sendBulkDialog.onFalse}
@@ -2717,6 +2716,7 @@ const CampaignAgreements = ({ campaign, campaignMutate, isDisabled: propIsDisabl
           if (campaignMutate) await campaignMutate();
         }}
       />
+
       {/* Summary bar: portalled to layout wrapper, absolute-positioned at bottom */}
       {mainRef?.current?.parentElement &&
         createPortal(
