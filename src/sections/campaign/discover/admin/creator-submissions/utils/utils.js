@@ -1,6 +1,9 @@
-import { TYPE_LABEL, TYPE_ORDER, STATUS_CHIP } from './constants';
+import { TYPE_LABEL, TYPE_ORDER, STATUS_CHIP, CLIENT_STATUS_CHIP } from './constants';
 
-export const getStatusChip = (status) => STATUS_CHIP[status] ?? STATUS_CHIP.NOT_STARTED;
+export const getStatusChip = (status, forClient = false) => {
+  const chips = forClient ? CLIENT_STATUS_CHIP : STATUS_CHIP;
+  return chips[status] ?? chips.NOT_STARTED;
+};
 
 export const getSubmissionLabel = (submission) => {
   const { type } = submission.submissionType;

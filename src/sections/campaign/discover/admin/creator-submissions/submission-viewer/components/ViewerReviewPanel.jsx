@@ -38,7 +38,12 @@ import useViewerNavigation from '../hooks/use-viewer-navigation';
 import ViewerComments, { timestampChipSx } from './ViewerComments';
 import ReviewLinkButtons from '../../review-link/ReviewLinkButtons';
 import useCaptionHistory, { getAdminCaptionEdit } from '../hooks/use-caption-history';
-import { isAdminAddedLink, canAddPostingLink, canApproveAdminAddedLinks } from '../posting-links';
+import {
+  getsPostingLink,
+  isAdminAddedLink,
+  canAddPostingLink,
+  canApproveAdminAddedLinks,
+} from '../posting-links';
 import {
   getInitials,
   getStatusChip,
@@ -77,7 +82,7 @@ const WAITING_TEXT = {
   CLIENT_APPROVED: 'Approved · waiting for the creator to post the link',
   POSTED: 'Completed · link approved',
   CHANGES_REQUIRED: 'Changes requested · waiting on the creator',
-  REJECTED: 'Changes requested · waiting on the creator',
+  REJECTED: 'Posting link rejected · waiting on the creator for a new one',
 };
 
 // Review-link footer when the client has nothing to do
@@ -89,7 +94,19 @@ const CLIENT_STATUS_TEXT = {
   POSTED: 'Approved and posted',
   CLIENT_FEEDBACK: 'Your feedback is with the team',
   CHANGES_REQUIRED: 'The creator is working on your changes',
-  REJECTED: 'The creator is working on your changes',
+  REJECTED: 'Approved',
+};
+
+const AWAITING_POST_STATUSES = ['CLIENT_APPROVED', 'APPROVED', 'REJECTED'];
+const POSTING_LINK_NOTE = 'The posting link will appear here once the creator has posted.';
+
+const getClientStatusText = (submission) => {
+  const text =
+    CLIENT_STATUS_TEXT[submission.status] ?? getStatusChip(submission.status, true).label;
+  if (!AWAITING_POST_STATUSES.includes(submission.status) || !getsPostingLink(submission)) {
+    return text;
+  }
+  return `${text}. ${POSTING_LINK_NOTE}`;
 };
 
 // Text colours for white CtaButtons
@@ -158,8 +175,8 @@ PostedLinks.propTypes = {
 };
 
 // Footer box saying where a decided submission stands; a posted one lists its links too
-function StatusBox({ submission, text }) {
-  const statusColor = getStatusChip(submission.status).color;
+function StatusBox({ submission, text, forClient = false }) {
+  const statusColor = getStatusChip(submission.status, forClient).color;
   const links = submission.status === 'POSTED' ? getPostingLinks(submission) : [];
 
   return (
@@ -181,6 +198,7 @@ function StatusBox({ submission, text }) {
 StatusBox.propTypes = {
   submission: PropTypes.object.isRequired,
   text: PropTypes.string.isRequired,
+  forClient: PropTypes.bool,
 };
 
 function LinkReview({ submission }) {
@@ -1138,7 +1156,8 @@ function ClientFooter({ submission, versionIndex }) {
   return (
     <StatusBox
       submission={submission}
-      text={CLIENT_STATUS_TEXT[submission.status] ?? getStatusChip(submission.status).label}
+      text={getClientStatusText(submission)}
+      forClient
     />
   );
 }
@@ -1360,6 +1379,7 @@ function VersionSwitcher() {
 
 // Shown instead of the feedback box while reviewing an older upload
 function OlderVersionNotice({ submission, versionIndex }) {
+  const { adminReview } = useViewerSource().useCapabilities();
   const version = submission.video?.[versionIndex];
   const uploadNumber = (submission.video?.length || 0) - versionIndex;
 
@@ -1380,7 +1400,7 @@ function OlderVersionNotice({ submission, versionIndex }) {
       </Stack>
       {version?.feedback && (
         <Typography sx={{ fontSize: 12.5, lineHeight: 1.5 }}>
-          You requested: {version.feedback}
+          {adminReview ? 'You requested' : 'Changes requested'}: {version.feedback}
         </Typography>
       )}
     </Stack>
@@ -1446,7 +1466,7 @@ export default function ViewerReviewPanel() {
               {submittedAt && ` · Submitted ${dayjs(submittedAt).format('D MMM')}`}
             </Typography>
           </Box>
-          <StatusChip status={submission.status} />
+          <StatusChip status={submission.status} forClient={!adminReview} />
           {navigate && adminReview && <ReviewLinkButtons submissionId={submission.id} />}
           {navigate && <HistoryToggle />}
         </Stack>
