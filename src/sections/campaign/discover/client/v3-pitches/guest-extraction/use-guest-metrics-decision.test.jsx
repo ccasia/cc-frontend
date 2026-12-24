@@ -71,18 +71,17 @@ describe('the browser never decides', () => {
   });
 });
 
-describe('the parent keeps both flows', () => {
-  it('renders the automatic dialog only on the enabled branch', async () => {
+describe('the parent passes the decision to Add Creators', () => {
+  it('fetches pasted links only when the decision is on, and always takes them', async () => {
     const fs = await import('fs');
-    const source = fs.readFileSync(
-      'src/sections/campaign/discover/client/v3-pitches/campaign-v3-pitches.jsx',
-      'utf8'
-    );
+    const dir = 'src/sections/campaign/discover/client/v3-pitches';
+    const parent = fs.readFileSync(`${dir}/campaign-v3-pitches.jsx`, 'utf8');
+    const rows = fs.readFileSync(`${dir}/add-creators/components/NonPlatformRows.jsx`, 'utf8');
+    const hook = fs.readFileSync(`${dir}/add-creators/hooks/use-non-platform-rows.js`, 'utf8');
 
-    expect(source).toContain('guestMetricsEnabled ? (');
-    expect(source).toContain('<AutomaticCreatorScrapeDialog');
-    // The current manual component stays, on the other branch.
-    expect(source).toContain('<NonPlatformCreatorFormDialog');
-    expect(source).toContain('export function NonPlatformCreatorFormDialog');
+    expect(parent).toContain('scrapeEnabled={guestMetricsEnabled}');
+    expect(parent).toContain('allowGuests');
+    expect(rows).toContain('<CreatorScrapeRow');
+    expect(hook).toContain('autoFetch: scrapeEnabled');
   });
 });

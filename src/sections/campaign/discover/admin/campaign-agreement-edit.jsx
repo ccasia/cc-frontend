@@ -43,6 +43,8 @@ import FieldLabel from 'src/components/field-label';
 import FormProvider from 'src/components/hook-form/form-provider';
 import { RHFSelect, RHFSwitch, RHFTextField } from 'src/components/hook-form';
 
+import { getShortlistRecord } from './c-agreement';
+
 const CURRENCY_PREFIXES = {
   SGD: {
     prefix: '$',
@@ -193,7 +195,7 @@ const CampaignAgreementEdit = ({
 
   const requiresUGCCredits = !isGuestCreator;
 
-  const shortlistedRecord = agreement?.shortlistedCreator;
+  const shortlistedRecord = getShortlistRecord(agreement);
 
   const isNdaRequired = !!campaign?.isNdaRequired;
 
@@ -310,13 +312,12 @@ const CampaignAgreementEdit = ({
         name: '',
         value: '',
       },
-      paymentAmount: parseInt(agreement?.shortlistedCreator?.amount, 10) || '',
-      currency: agreement?.shortlistedCreator?.currency || 'MYR',
+      paymentAmount: parseInt(shortlistedRecord?.amount, 10) || '',
+      currency: shortlistedRecord?.currency || 'MYR',
       default: false,
       ugcCredits:
-        agreement?.shortlistedCreator?.ugcVideos !== undefined &&
-        agreement?.shortlistedCreator?.ugcVideos !== null
-          ? String(agreement.shortlistedCreator.ugcVideos)
+        shortlistedRecord?.ugcVideos !== undefined && shortlistedRecord?.ugcVideos !== null
+          ? String(shortlistedRecord.ugcVideos)
           : '',
       platformFollowerCount: '',
     },
@@ -421,9 +422,7 @@ const CampaignAgreementEdit = ({
     setValue('paymentAmount', agreement?.amount || agreement?.budgetAmount || '');
     setValue(
       'currency',
-      CURRENCY_PREFIXES[agreement?.currency]?.label ||
-        agreement?.shortlistedCreator?.currency ||
-        'MYR'
+      CURRENCY_PREFIXES[agreement?.currency]?.label || shortlistedRecord?.currency || 'MYR'
     );
     setValue('ugcCredits', agreement?.videoCount);
     setSelectedPlatform(agreedPlatform);
@@ -438,7 +437,7 @@ const CampaignAgreementEdit = ({
     }
   }, [
     agreement?.currency,
-    agreement?.shortlistedCreator?.currency,
+    shortlistedRecord?.currency,
     agreement?.videoCount,
     agreement?.amount,
     agreement?.budgetAmount,

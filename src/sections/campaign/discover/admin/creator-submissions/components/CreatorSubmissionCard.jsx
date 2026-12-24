@@ -116,15 +116,17 @@ const CreatorSubmissionCard = ({ creator, submissions, products }) => {
         )}
       </Box>
 
-      <CtaButton
-        variant="dark"
-        disabled={!canView || !selected}
-        onClick={handleView}
-        sx={{ alignSelf: 'flex-start' }}
-        fullWidth
-      >
-        View submission
-      </CtaButton>
+      <Stack direction="row" alignItems="flex-start" gap={1}>
+        <CtaButton
+          variant="dark"
+          disabled={!canView || !selected}
+          onClick={handleView}
+          sx={{ flex: 1 }}
+          fullWidth
+        >
+          View submission
+        </CtaButton>
+      </Stack>
     </Stack>
   );
 };

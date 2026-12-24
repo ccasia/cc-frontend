@@ -8,6 +8,11 @@ export const canUseCreatorNotes = (user, campaign) =>
   ['god', 'advanced'].includes(user?.admin?.mode) ||
   (user?.role === 'admin' && (campaign?.campaignAdmin || []).some((a) => a.adminId === user?.id));
 
+// Admins who run the campaign: they add custom columns and pick what the client sees. Same
+// people as creator notes, minus clients (the server checks the same rule).
+export const canManageColumns = (user, campaign) =>
+  user?.role !== 'client' && canUseCreatorNotes(user, campaign);
+
 export const STATUS_META = {
   PENDING_REVIEW: { label: 'Pending review', color: '#FFC702' },
   MAYBE: { label: 'Maybe', color: '#FFC702' },
@@ -29,11 +34,13 @@ export const STATUS_GROUPS = [
   {
     key: 'confirmed',
     label: 'Confirmed',
+    tint: '#E8F8EF',
     statuses: ['APPROVED', 'AGREEMENT_PENDING', 'AGREEMENT_SUBMITTED'],
   },
   {
     key: 'client',
     label: 'With client',
+    tint: '#F3EEFF',
     statuses: [
       'SENT_TO_CLIENT',
       'INVITED',
@@ -42,8 +49,13 @@ export const STATUS_GROUPS = [
       'MAYBE',
     ],
   },
-  { key: 'pending', label: 'Pending review', statuses: ['PENDING_REVIEW'] },
-  { key: 'dropped', label: 'Rejected / withdrawn', statuses: ['REJECTED', 'WITHDRAWN'] },
+  { key: 'pending', label: 'Pending review', tint: '#FFF8E0', statuses: ['PENDING_REVIEW'] },
+  {
+    key: 'dropped',
+    label: 'Rejected / withdrawn',
+    tint: '#FBEAE8',
+    statuses: ['REJECTED', 'WITHDRAWN'],
+  },
 ];
 
 // Same statuses the old master list shows (drafts are already removed by the API).
@@ -52,6 +64,7 @@ export const VISIBLE_STATUSES = STATUS_GROUPS.flatMap((g) => g.statuses);
 // Scrollable columns, after the sticky No. and Name columns.
 export const COLUMNS = [
   { key: 'status', label: 'Status', width: 170, chip: true },
+  { key: 'type', label: 'Type', width: 210, adminOnly: true },
   { key: 'outreach', label: 'Outreach', width: 150, chip: true },
   { key: 'platform', label: 'Platform', width: 110 },
   { key: 'handle', label: 'Handle', width: 170 },
@@ -60,18 +73,27 @@ export const COLUMNS = [
   { key: 'tier', label: 'Tier', width: 100 },
   { key: 'credits', label: 'Credits', width: 76, align: 'right' },
   { key: 'products', label: 'Products', width: 200 },
-  { key: 'comments', label: 'Comments', width: 300 },
+  { key: 'comments', label: 'Comments', width: 150 },
   // chip: the cell holds a chip, so it's clipped without an ellipsis.
   { key: 'angle', label: 'Angle', width: 220, sheetColumn: 'ANGLE', chip: true },
   { key: 'recipe', label: 'Recipe', width: 220, sheetColumn: 'RECIPE', chip: true },
-  { key: 'submission', label: 'Submission', width: 210, chip: true },
+  { key: 'submission', label: 'Submission status', width: 210, chip: true },
   { key: 'receipt', label: 'Receipt', width: 170, adminOnly: true, chip: true },
   { key: 'email', label: 'Email', width: 210 },
-  { key: 'phone', label: 'Contact', width: 130 },
-  { key: 'added', label: 'Added', width: 110 },
+  { key: 'phone', label: 'Phone number', width: 150 },
+  { key: 'added', label: 'Date Added', width: 120 },
 ];
 
-export const DEFAULT_HIDDEN = ['email', 'phone'];
+export const DEFAULT_HIDDEN = ['email'];
+
+export const PITCH_TYPE_LABELS = {
+  video: 'Pitch (Video)',
+  text: 'Pitch (Letter)',
+  shortlisted: 'Shortlisted',
+};
+
+// Built-in columns that can't be sorted by clicking their header.
+export const UNSORTABLE = ['comments'];
 
 // Columns whose options admins define per campaign (Angle, Recipe).
 export const SHEET_COLUMNS = COLUMNS.filter((c) => c.sheetColumn);
@@ -91,14 +113,29 @@ export const OPTION_COLORS = [
 
 // Overall submission status per creator (worked out on the server from their content submissions).
 export const SUBMISSION_META = {
-  OVERDUE: { label: 'Overdue', color: '#D4321C' },
-  CHANGES_REQUIRED: { label: 'Changes required', color: '#FF7A00' },
+  OVERDUE: { label: 'Overdue', color: '#FF5630' },
+  CHANGES_REQUIRED: { label: 'Changes required', color: '#D4321C' },
   PENDING_REVIEW: { label: 'Pending review', color: '#FFC702' },
-  WITH_CLIENT: { label: 'With client', color: '#8A5AFE' },
-  IN_PROGRESS: { label: 'In progress', color: '#1340FF' },
+  WITH_CLIENT: { label: 'Sent to client', color: '#7B5CF5' },
+  IN_PROGRESS: { label: 'In progress', color: '#8E8E93' },
   ON_HOLD: { label: 'On hold', color: '#8E8E93' },
   APPROVED: { label: 'Approved', color: '#1ABF66' },
-  POSTED: { label: 'Posted', color: '#1ABF66' },
+  POSTED: { label: 'Posted', color: '#2F6FDE' },
+};
+
+export const SUBMISSION_ITEM_META = {
+  ...SUBMISSION_META,
+  NOT_STARTED: { label: 'Not started', color: '#AEAEB2' },
+};
+
+export const SUBMISSION_TYPE_LABEL = {
+  VIDEO: 'Video',
+  PHOTO: 'Photos',
+  RAW_FOOTAGE: 'Raw footage',
+  FIRST_DRAFT: 'First draft',
+  FINAL_DRAFT: 'Final draft',
+  POSTING: 'Posting',
+  OTHER: 'Other',
 };
 
 // Reimbursement receipts, only for creators whose agreement requires receipts. Admins only.

@@ -34,7 +34,12 @@ import FormProvider from 'src/components/hook-form';
 
 import TransferPackageCreditsDialog from './transfer-package-credits-dialog';
 import AttachAdditionalPackageDialog from './attach-additional-package-dialog';
-import CAgreement, { getFollowerCountByPlatform, resolveTierForFollowerCount } from './c-agreement';
+import CAgreement, {
+  getAgreedPlatform,
+  getShortlistRecord,
+  getFollowerCountByPlatform,
+  resolveTierForFollowerCount,
+} from './c-agreement';
 
 const rowSchema = yup.object().shape({
   isGuest: yup.boolean(),
@@ -268,14 +273,18 @@ export default function SendBulkAgreementModal({
     if (!agreements?.length) return;
 
     const mapped = agreements.map((agreement) => {
-      const agreedPlatform = agreement?.shortlistedCreator?.selectedPlatform || 'instagram';
+      const agreedPlatform = getAgreedPlatform(campaign, agreement);
+      const shortlist = getShortlistRecord(agreement);
       const product = agreement?.productSeeding?.[0];
 
       return {
         agreementId: agreement?.id, // keep your own id here (see note below)
         userId: agreement?.userId,
-        paymentAmount: parseInt(agreement?.shortlistedCreator?.amount, 10) || '',
-        currency: agreement?.shortlistedCreator?.currency || 'MYR',
+        paymentAmount: String(
+          agreement?.amount || agreement?.budgetAmount || parseInt(shortlist?.amount, 10) || ''
+        ),
+        currency: shortlist?.currency || 'MYR',
+        selectedPlatform: agreedPlatform,
         ugcCredits: agreement?.videoCount ?? '',
         platformFollowerCount: String(
           getFollowerCountByPlatform(campaign, agreement, agreedPlatform) || ''

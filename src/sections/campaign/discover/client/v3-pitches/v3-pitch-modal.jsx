@@ -4,10 +4,8 @@ import dayjs from 'dayjs';
 import PropTypes from 'prop-types';
 import { useSnackbar } from 'notistack';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import React, { useMemo, useState, useEffect } from 'react';
 
-import { alpha } from '@mui/material/styles';
 import CircularProgress from '@mui/material/CircularProgress';
 import {
   Box,
@@ -15,14 +13,12 @@ import {
   Dialog,
   Avatar,
   Button,
-  Divider,
   Tooltip,
   TextField,
   IconButton,
   ButtonBase,
   Typography,
   DialogTitle,
-  Autocomplete,
   DialogContent,
   DialogActions,
 } from '@mui/material';
@@ -40,35 +36,29 @@ import { campaignHasClient } from 'src/utils/campaign-flow';
 import {
   PLATFORMS,
   metricLabel,
-  metricError,
   platformMeta,
   manualEditLabel,
   isKnownPlatform,
   RECENT_VIEWS_HINT,
   formatPrimaryMetric,
-  hasSafePrimaryMetric,
   isRecentViewsPlatform,
-  normalizePrimaryMetric,
-  formatPrimaryMetricInput,
-  sanitizePrimaryMetricInput,
 } from 'src/utils/platform-metric';
 
 import { useAuthContext } from 'src/auth/hooks';
-import { useGetAllCreators } from 'src/api/creator';
 
 import Iconify from 'src/components/iconify';
 import Markdown from 'src/components/markdown';
 
-import { creatorNoteKeys } from './creator-notes/api';
+import { adminCanDecide } from './pitch-decision';
+import RejectPitchDialog from './reject-pitch-dialog';
 import WarningMessage from './guest-extraction/warning-message';
 import useNoClientGuard from './no-client-guard/use-no-client-guard';
+import GuestCreatorModal from './guest-creator-modal/GuestCreatorModal';
 import CampaignAgreementEdit from '../../admin/campaign-agreement-edit';
 import { canEditFailedMetrics } from './guest-extraction/manual-metrics';
 import ManualMetricsDialog from './guest-extraction/manual-metrics-dialog';
-import CreatorFieldLoading from './guest-extraction/creator-field-loading';
 import NoClientConfirmDialog from './no-client-guard/NoClientConfirmDialog';
 import { failureReasonShort } from './guest-extraction/extraction-error-copy';
-import EngagementBreakdownDialog from './guest-extraction/engagement-breakdown-dialog';
 import {
   LINE,
   ONYX,
@@ -82,7 +72,6 @@ import {
 } from './v3-pitch-modal-parts';
 import {
   resolveRowTier,
-  scrapePlatformOf,
   seedPitchPlatform,
   availablePitchPlatforms,
   resolvePitchPlatformStats,
@@ -137,7 +126,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
   const [rejectDialogOpen, setRejectDialogOpen] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [loading, setLoading] = useState(false);
-  const [currentPitch, setCurrentPitch] = useState(pitch);
+  const currentPitch = pitch;
   const [manualMetricsOpen, setManualMetricsOpen] = useState(false);
   const [comments, setComments] = useState('');
   const [creatorProfileFull, setCreatorProfileFull] = useState(null);
@@ -177,14 +166,6 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
     .toString()
     .trim();
 
-  // The pitch is the live list row, a new object on every list refresh (the
-  // list polls every 2s while any scrape runs). Its data flows in each time...
-  useEffect(() => {
-    setCurrentPitch(pitch);
-  }, [pitch]);
-
-  // ...but what the admin sees or types resets only for a different pitch, so
-  // a refresh never wipes typed comments or the fetched profile.
   useEffect(() => {
     setCreatorProfileFull(null);
     setComments(((pitch?.adminComments ?? '') || '').toString());
@@ -404,6 +385,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
         const mockUpdatedPitch = {
           ...pitch,
           status: mockStatusByAction[action] || pitch.status,
+          selectedPlatform: data.selectedPlatform ?? pitch.selectedPlatform,
         };
         onUpdate(mockUpdatedPitch);
       }
@@ -422,11 +404,15 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
   };
 
   const handleApprove = () => {
-    if (isAdmin && (displayStatus === 'PENDING_REVIEW' || displayStatus === 'MAYBE')) {
+    if (isAdmin && adminCanDecide(displayStatus, user)) {
       // Explicit action: admin approval is final (forwarding is the Send to Client button).
       // With no client attached, confirm first when the client-campaign toggle looks forgotten
       guard(() =>
-        handleAction('approve', 'approve', { adminComments: comments, action: 'approve' })
+        handleAction('approve', 'approve', {
+          adminComments: comments,
+          action: 'approve',
+          selectedPlatform: shownPlatform,
+        })
       );
     } else if (isClient && displayStatus === 'PENDING_REVIEW') {
       handleAction('approve', 'approve/client', { adminComments: comments });
@@ -438,12 +424,13 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
       handleAction('send_to_client', 'approve', {
         adminComments: comments,
         action: 'send_to_client',
+        selectedPlatform: shownPlatform,
       });
     }
   };
 
   const handleReject = () => {
-    if (isAdmin && (displayStatus === 'PENDING_REVIEW' || displayStatus === 'MAYBE')) {
+    if (isAdmin && adminCanDecide(displayStatus, user)) {
       const actionData = {
         rejectionReason,
         previousStatus: displayStatus === 'MAYBE' ? 'MAYBE' : 'PENDING_REVIEW',
@@ -508,7 +495,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
     const actions = [];
 
     if (isAdmin) {
-      if (displayStatus === 'PENDING_REVIEW' || displayStatus === 'MAYBE') {
+      if (adminCanDecide(displayStatus, user)) {
         actions.push(
           {
             label: 'Approve',
@@ -567,7 +554,7 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
   // Guest creator modal
   if (isGuestCreator) {
     return (
-      <ViewGuestCreatorModal
+      <GuestCreatorModal
         open={open}
         onClose={onClose}
         pitch={currentPitch}
@@ -1197,115 +1184,14 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
         )}
       </Dialog>
 
-      {/* Reject Dialog */}
-      <Dialog
+      <RejectPitchDialog
         open={rejectDialogOpen}
         onClose={() => setRejectDialogOpen(false)}
-        maxWidth="sm"
-        fullWidth
-      >
-        <DialogContent>
-          <Stack spacing={3} alignItems="center" sx={{ py: 4 }}>
-            <Box
-              sx={{
-                width: 100,
-                height: 100,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '50%',
-                bgcolor: '#ff3b30',
-                fontSize: '50px',
-                mb: -2,
-              }}
-            >
-              🥹
-            </Box>
-            <Stack spacing={1} alignItems="center">
-              <Typography
-                variant="h6"
-                sx={{
-                  fontFamily: 'Instrument Serif, serif',
-                  fontSize: { xs: '1.5rem', sm: '2.5rem' },
-                  fontWeight: 550,
-                }}
-              >
-                Reject Pitch?
-              </Typography>
-              <Typography
-                variant="body1"
-                sx={{
-                  color: '#636366',
-                  mt: -0.5,
-                  mb: -3,
-                }}
-              >
-                Are you sure you want to reject this pitch?
-              </Typography>
-            </Stack>
-            <Box mt={2} width={1}>
-              <TextField
-                fullWidth
-                multiline
-                rows={4}
-                value={rejectionReason}
-                onChange={(e) => setRejectionReason(e.target.value)}
-                placeholder="Enter rejection reason..."
-                variant="outlined"
-                label="Rejection Reason"
-              />
-            </Box>
-          </Stack>
-        </DialogContent>
-
-        <DialogActions sx={{ pb: 3, px: 3 }}>
-          <Button
-            onClick={() => setRejectDialogOpen(false)}
-            disabled={loading}
-            sx={{
-              bgcolor: '#ffffff',
-              color: '#636366',
-              border: '1.5px solid',
-              borderColor: '#e7e7e7',
-              borderBottom: '3px solid',
-              borderBottomColor: '#e7e7e7',
-              borderRadius: 1.15,
-              px: 2.5,
-              py: 1.2,
-              flex: 1,
-              mr: 1,
-              fontWeight: 600,
-              '&:hover': {
-                bgcolor: '#e7e7e7',
-              },
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={handleReject}
-            disabled={loading || !rejectionReason.trim()}
-            sx={{
-              bgcolor: '#ffffff',
-              color: '#ff3b30',
-              border: '1.5px solid #e7e7e7',
-              borderBottom: '3px solid',
-              borderBottomColor: '#e7e7e7',
-              borderRadius: 1.15,
-              px: 2.5,
-              py: 1.2,
-              flex: 1,
-              ml: 1,
-              fontWeight: 600,
-              '&:hover': {
-                bgcolor: '#e7e7e7',
-              },
-            }}
-          >
-            {loading ? <CircularProgress size={20} color="inherit" /> : 'Yes, reject!'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        reason={rejectionReason}
+        onReasonChange={setRejectionReason}
+        onConfirm={handleReject}
+        loading={loading}
+      />
 
       <Dialog
         open={agreementDialogOpen}
@@ -1363,840 +1249,6 @@ const V3PitchModal = ({ open, onClose, pitch, campaign, onUpdate, isDisabled = f
       <NoClientConfirmDialog {...noClientDialogProps} />
     </>
   );
-};
-
-// Modal for Guest Creator
-export function ViewGuestCreatorModal({
-  open,
-  onClose,
-  pitch,
-  isAdmin,
-  campaign,
-  onSwapped,
-  isDisabled = false,
-}) {
-  const { enqueueSnackbar } = useSnackbar();
-  const queryClient = useQueryClient();
-  const { data: allCreators, isLoading: creatorsLoading } = useGetAllCreators();
-
-  const [selectedPlatformCreator, setSelectedPlatformCreator] = React.useState(null);
-  const [submitting, setSubmitting] = React.useState(false);
-  const [showCreatorSelection, setShowCreatorSelection] = React.useState(false);
-  const [breakdownOpen, setBreakdownOpen] = React.useState(false);
-  const guestPlatform = scrapePlatformOf(pitch);
-  const isViews = isRecentViewsPlatform(guestPlatform);
-  const hasBreakdown =
-    !isViews && Array.isArray(pitch?.selectedPosts) && pitch.selectedPosts.length > 0;
-  // A scrape is still running. The list polls every 2s, and this pitch is the
-  // live row, so the fields fill in on their own when it lands.
-  const metricsPending = Boolean(pitch?.pendingExtractionId);
-
-  // Form state for editable fields
-  const [formValues, setFormValues] = React.useState({
-    name: pitch?.user?.name || '',
-    followerCount: pitch?.followerCount || '',
-    engagementRate: pitch?.engagementRate || '',
-    profileLink: pitch?.user?.creator?.profileLink || '',
-    adminComments: pitch?.adminComments || '',
-  });
-
-  // Reset the form for a different pitch or a reopen. Keyed on the id, not the
-  // object: the list polls while a scrape runs, and a new object every 2s must
-  // not wipe what the admin is typing.
-  React.useEffect(() => {
-    if (pitch) {
-      setFormValues({
-        name: pitch?.user?.name || '',
-        followerCount: pitch?.followerCount || '',
-        engagementRate: pitch?.engagementRate || '',
-        profileLink: pitch?.user?.creator?.profileLink || '',
-        adminComments: pitch?.adminComments || '',
-      });
-    }
-    if (!open) setBreakdownOpen(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pitch?.id, open]);
-
-  // When the scrape lands, take its numbers. Other fields keep their edits.
-  React.useEffect(() => {
-    if (!pitch || pitch.pendingExtractionId) return;
-    setFormValues((prev) => ({
-      ...prev,
-      followerCount: pitch.followerCount || '',
-      engagementRate: pitch.engagementRate || '',
-    }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pitch?.pendingExtractionId, pitch?.followerCount, pitch?.engagementRate]);
-
-  const guestRateLabel = isViews ? metricLabel(guestPlatform) : 'Engagement Rate (%)';
-  const guestViewsInvalid =
-    isViews &&
-    String(formValues.engagementRate ?? '').trim() !== '' &&
-    !hasSafePrimaryMetric(guestPlatform, formValues.engagementRate);
-
-  const handleFieldChange = (field) => (event) => {
-    setFormValues((prev) => ({
-      ...prev,
-      [field]: event.target.value,
-    }));
-  };
-
-  // Filter out inactive creators and already shortlisted creators
-  const availableCreators = React.useMemo(() => {
-    if (!allCreators || !campaign) return [];
-
-    const shortlistedIds = new Set((campaign?.shortlisted || []).map((s) => s.userId));
-
-    return allCreators.filter(
-      (creator) =>
-        creator.status === 'active' &&
-        creator.creator?.isFormCompleted &&
-        !creator.creator?.isGuest &&
-        !shortlistedIds.has(creator.id)
-    );
-  }, [allCreators, campaign]);
-
-  const handleUpdateGuestCreator = async () => {
-    // Validate required fields
-    if (!formValues.name?.trim() || !formValues.profileLink?.trim()) {
-      enqueueSnackbar('Please fill in Creator Name and Profile Link', { variant: 'error' });
-      return;
-    }
-    if (
-      isViews &&
-      String(formValues.engagementRate ?? '').trim() &&
-      !hasSafePrimaryMetric(guestPlatform, formValues.engagementRate)
-    ) {
-      enqueueSnackbar(metricError(guestPlatform), { variant: 'error' });
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-
-      // Update guest creator information
-      const response = await axiosInstance.patch(`/api/pitch/v3/${pitch.id}/updateGuest`, {
-        name: formValues.name,
-        // While the scrape runs the metrics are its to write. Threads Recent
-        // Views is never fetched, so it is sent either way.
-        ...(metricsPending
-          ? isViews && {
-              engagementRate: normalizePrimaryMetric(guestPlatform, formValues.engagementRate),
-            }
-          : {
-              followerCount: formValues.followerCount,
-              engagementRate: normalizePrimaryMetric(guestPlatform, formValues.engagementRate),
-            }),
-        profileLink: formValues.profileLink,
-        adminComments: formValues.adminComments,
-      });
-
-      enqueueSnackbar(response.data.message || 'Successfully updated guest creator!', {
-        variant: 'success',
-      });
-
-      // Close modal
-      onClose();
-
-      // Callback to refresh data
-      if (onSwapped) {
-        onSwapped();
-      }
-    } catch (error) {
-      console.error('Error updating guest creator:', error);
-      enqueueSnackbar(error?.response?.data?.message || 'Failed to update guest creator', {
-        variant: 'error',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleLinkCreator = async () => {
-    if (!selectedPlatformCreator) {
-      enqueueSnackbar('Please select a platform creator', { variant: 'warning' });
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-
-      const response = await axiosInstance.post('/api/campaign/swapCreator', {
-        campaignId: campaign.id,
-        guestUserId: pitch?.user?.id,
-        platformUserId: selectedPlatformCreator.id,
-      });
-
-      enqueueSnackbar(response.data.message || 'Successfully linked creator!', {
-        variant: 'success',
-      });
-      // The swap moves admin notes to the platform creator's id.
-      queryClient.invalidateQueries({ queryKey: creatorNoteKeys.all(campaign.id) });
-
-      // Reset selection
-      setSelectedPlatformCreator(null);
-      setShowCreatorSelection(false);
-
-      // Close modal
-      onClose();
-
-      // Callback to refresh data
-      if (onSwapped) {
-        onSwapped();
-      }
-    } catch (error) {
-      console.error('Error linking creator:', error);
-      enqueueSnackbar(error?.response?.data?.message || 'Failed to link creator', {
-        variant: 'error',
-      });
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <>
-      <Dialog
-        open={open}
-        onClose={onClose}
-        fullWidth
-        maxWidth="md"
-        PaperProps={{
-          sx: {
-            borderRadius: { xs: 0, sm: 2 },
-            bgcolor: '#F4F4F4',
-            // Full screen on phones; a centred card from `sm` up.
-            m: { xs: 0, sm: 4 },
-            width: { xs: '100%', sm: '90%', md: '900px' },
-            maxWidth: { xs: '100%', sm: '90%', md: '900px' },
-            height: { xs: '100%', sm: 'auto' },
-            maxHeight: { xs: '100%', sm: 'calc(100% - 64px)' },
-          },
-        }}
-      >
-        <DialogTitle
-          sx={{
-            fontFamily: 'Instrument Serif',
-            fontSize: { xs: '28px !important', sm: '40px !important' },
-            fontWeight: 400,
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 1,
-            px: { xs: 2, sm: 3 },
-            pb: 2,
-            lineHeight: 1.2,
-          }}
-        >
-          {!showCreatorSelection ? 'Non-Platform Creator' : 'Link Non-Platform Creator'}
-          <IconButton onClick={onClose} size="small">
-            <Iconify icon="mdi:close" width={24} />
-          </IconButton>
-        </DialogTitle>
-
-        <Divider sx={{ borderColor: '#EBEBEB', mx: { xs: 2, sm: 3 } }} />
-
-        <DialogContent sx={{ pt: 3, px: { xs: 2, sm: 3 } }}>
-          <Box sx={{ pb: 2 }}>
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} mb={2}>
-              {/* Creator Name */}
-              <Box sx={{ flex: 1, minWidth: { xs: '100%', md: 'auto' } }}>
-                <Typography
-                  sx={{
-                    mb: 0.5,
-                    display: 'block',
-                    color: '#636366',
-                    fontSize: '14px !important',
-                    fontWeight: 600,
-                  }}
-                >
-                  Creator Name
-                </Typography>
-                {isAdmin ? (
-                  <TextField
-                    fullWidth
-                    placeholder="Creator Name"
-                    value={formValues.name}
-                    onChange={handleFieldChange('name')}
-                    disabled={submitting}
-                    sx={{
-                      '& .MuiOutlinedInput-root': {
-                        bgcolor: '#fff',
-                        minHeight: 48,
-                        borderRadius: 1,
-                      },
-                    }}
-                  />
-                ) : (
-                  <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                    {formValues.name || '—'}
-                  </Typography>
-                )}
-              </Box>
-
-              {/* Profile Link */}
-              <Box sx={{ flex: 1, minWidth: { xs: '100%', md: 'auto' } }}>
-                <Typography
-                  sx={{
-                    mb: 0.5,
-                    display: 'block',
-                    color: '#636366',
-                    fontSize: '14px !important',
-                    fontWeight: 600,
-                  }}
-                >
-                  Profile Link
-                </Typography>
-                {isAdmin ? (
-                  <TextField
-                    fullWidth
-                    placeholder="Profile Link"
-                    value={formValues.profileLink}
-                    onChange={handleFieldChange('profileLink')}
-                    disabled={submitting}
-                    sx={{
-                      '& .MuiOutlinedInput-root': {
-                        bgcolor: '#fff',
-                        minHeight: 48,
-                        borderRadius: 1,
-                      },
-                    }}
-                  />
-                ) : formValues.profileLink ? (
-                  <Typography
-                    variant="body2"
-                    sx={{ color: '#1340FF', textDecoration: 'underline', wordBreak: 'break-all' }}
-                    component="a"
-                    href={formValues.profileLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {formValues.profileLink}
-                  </Typography>
-                ) : (
-                  <Typography variant="body2">—</Typography>
-                )}
-              </Box>
-            </Stack>
-
-            {/* The fetch failed and no rate was typed yet: say why, above the fields to fill. */}
-            {isAdmin &&
-              !metricsPending &&
-              pitch?.metricsFailureCode &&
-              !formValues.engagementRate && (
-                <Box sx={{ mb: 2 }}>
-                  <WarningMessage
-                    title={`${metricLabel(guestPlatform, { short: true })} unavailable`}
-                    description={`${failureReasonShort(
-                      pitch.metricsFailureCode,
-                      pitch.selectedPlatform
-                    )} Enter the numbers below.`}
-                  />
-                </Box>
-              )}
-
-            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} mb={2}>
-              {/* Follower Count */}
-              <Box sx={{ flex: 1, minWidth: { xs: '100%', md: 'auto' } }}>
-                <Typography
-                  sx={{
-                    mb: 0.5,
-                    display: 'block',
-                    color: '#636366',
-                    fontSize: '14px !important',
-                    fontWeight: 600,
-                  }}
-                >
-                  Follower Count
-                </Typography>
-                {isAdmin && metricsPending ? (
-                  // The scrape fills this. No typing until it lands.
-                  <CreatorFieldLoading
-                    label="Fetching follower count"
-                    showSpinner
-                    height={56}
-                    progress={pitch?.extractionProgress}
-                  />
-                ) : isAdmin ? (
-                  <TextField
-                    fullWidth
-                    placeholder="Follower Count"
-                    value={formValues.followerCount}
-                    onChange={handleFieldChange('followerCount')}
-                    disabled={submitting}
-                    sx={{
-                      '& .MuiOutlinedInput-root': {
-                        bgcolor: '#fff',
-                        minHeight: 48,
-                        borderRadius: 1,
-                      },
-                    }}
-                  />
-                ) : (
-                  <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                    {formValues.followerCount || '—'}
-                  </Typography>
-                )}
-              </Box>
-
-              {/* Engagement Rate */}
-              <Box sx={{ flex: 1, minWidth: { xs: '100%', md: 'auto' } }}>
-                {hasBreakdown ? (
-                  // Label and icon are one button: the whole thing opens the breakdown.
-                  <Tooltip title="How this rate was worked out" arrow describeChild>
-                    <ButtonBase
-                      disableRipple
-                      aria-label="How this engagement rate was worked out"
-                      onClick={() => setBreakdownOpen(true)}
-                      sx={{
-                        mb: 0.5,
-                        gap: 0.5,
-                        height: 22,
-                        // One dotted rule under label and icon, so the whole pair reads as one control.
-                        borderBottom: '1.5px dotted #8E8E93',
-                        color: '#636366',
-                        fontSize: '14px',
-                        lineHeight: '20px',
-                        fontWeight: 600,
-                        transition: 'border-color 0.15s',
-                        '& .er-icon': { color: '#8E8E93', transition: 'color 0.15s' },
-                        '&:hover': { borderBottomColor: '#1340FF' },
-                        '&:hover .er-label, &:hover .er-icon': { color: '#1340FF' },
-                        '&:focus-visible': { outline: '2px solid #1340FF', outlineOffset: 2 },
-                      }}
-                    >
-                      <span className="er-label">{guestRateLabel}</span>
-                      {/* The glyph fills ~83% of its box, so 16px reads as the 14px text's height. */}
-                      <Iconify className="er-icon" icon="eva:info-outline" width={16} />
-                    </ButtonBase>
-                  </Tooltip>
-                ) : (
-                  <Typography
-                    sx={{
-                      display: 'block',
-                      mb: 0.5,
-                      color: '#636366',
-                      fontSize: '14px !important',
-                      lineHeight: '20px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {guestRateLabel}
-                  </Typography>
-                )}
-                {isAdmin && metricsPending && !isViews ? (
-                  <CreatorFieldLoading
-                    label="Fetching engagement rate"
-                    showSpinner
-                    height={56}
-                    progress={pitch?.extractionProgress}
-                  />
-                ) : isAdmin ? (
-                  <TextField
-                    fullWidth
-                    placeholder={metricLabel(guestPlatform)}
-                    value={formatPrimaryMetricInput(guestPlatform, formValues.engagementRate)}
-                    onChange={
-                      isViews
-                        ? (event) =>
-                            setFormValues((prev) => ({
-                              ...prev,
-                              engagementRate: sanitizePrimaryMetricInput(
-                                guestPlatform,
-                                event.target.value
-                              ),
-                            }))
-                        : handleFieldChange('engagementRate')
-                    }
-                    disabled={submitting}
-                    {...(isViews && {
-                      error: guestViewsInvalid,
-                      helperText: guestViewsInvalid
-                        ? metricError(guestPlatform)
-                        : RECENT_VIEWS_HINT,
-                    })}
-                    sx={{
-                      '& .MuiOutlinedInput-root': {
-                        bgcolor: '#fff',
-                        minHeight: 48,
-                        borderRadius: 1,
-                      },
-                      '& .MuiFormHelperText-root': { ml: 0 },
-                    }}
-                  />
-                ) : (
-                  <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                    {(isViews
-                      ? formatPrimaryMetric(guestPlatform, formValues.engagementRate)
-                      : formValues.engagementRate) || '—'}
-                  </Typography>
-                )}
-              </Box>
-            </Stack>
-
-            {/* CS Comments */}
-            <Box>
-              <Typography
-                sx={{
-                  mb: 0.5,
-                  display: 'block',
-                  color: '#636366',
-                  fontSize: '14px !important',
-                  fontWeight: 600,
-                }}
-              >
-                CS Comments (Optional)
-              </Typography>
-              {isAdmin ? (
-                <TextField
-                  fullWidth
-                  placeholder="Input comments about the creator that your clients might find helpful"
-                  value={formValues.adminComments}
-                  onChange={handleFieldChange('adminComments')}
-                  disabled={submitting}
-                  sx={{
-                    '& .MuiOutlinedInput-root': {
-                      bgcolor: '#fff',
-                      minHeight: 48,
-                      borderRadius: 1,
-                    },
-                  }}
-                />
-              ) : (
-                <Typography
-                  variant="body2"
-                  sx={{ color: 'text.secondary', whiteSpace: 'pre-wrap' }}
-                >
-                  {formValues.adminComments || '—'}
-                </Typography>
-              )}
-            </Box>
-          </Box>
-
-          {/* Platform Creator Selection - Only show for admins when Link Creator button is clicked */}
-          {isAdmin && showCreatorSelection && (
-            <Box>
-              <Typography
-                sx={{
-                  mb: 0.5,
-                  display: 'block',
-                  color: '#636366',
-                  fontSize: '14px !important',
-                  fontWeight: 600,
-                }}
-              >
-                Select Platform Creator to Link
-              </Typography>
-
-              {creatorsLoading ? (
-                <Box sx={{ textAlign: 'center', py: 2 }}>
-                  <CircularProgress thickness={6} size={28} />
-                </Box>
-              ) : (
-                <Autocomplete
-                  value={selectedPlatformCreator}
-                  onChange={(_, val) => setSelectedPlatformCreator(val)}
-                  options={availableCreators}
-                  getOptionLabel={(opt) => opt?.name || ''}
-                  isOptionEqualToValue={(opt, val) => opt.id === val.id}
-                  filterOptions={(options, state) => {
-                    if (!state.inputValue) return options;
-
-                    const lowercaseInput = state.inputValue.toLowerCase();
-                    return options.filter(
-                      (option) =>
-                        option?.name?.toLowerCase().includes(lowercaseInput) ||
-                        option?.email?.toLowerCase().includes(lowercaseInput) ||
-                        option?.creator?.instagram?.toLowerCase().includes(lowercaseInput)
-                    );
-                  }}
-                  slotProps={{
-                    popper: {
-                      placement: 'bottom-start',
-                      modifiers: [
-                        {
-                          name: 'flip',
-                          enabled: false,
-                        },
-                      ],
-                      sx: {
-                        zIndex: (theme) => theme.zIndex.modal + 1,
-                      },
-                    },
-                  }}
-                  renderOption={(props, option) => (
-                    <Box
-                      component="li"
-                      {...props}
-                      key={option.id}
-                      sx={{ display: 'flex', gap: 1.5, py: 1 }}
-                    >
-                      <Avatar
-                        src={option?.photoURL}
-                        sx={{ width: 32, height: 32, bgcolor: '#e0e0e0' }}
-                      >
-                        {option?.name?.[0]?.toUpperCase()}
-                      </Avatar>
-                      <Box>
-                        <Typography variant="body2" fontWeight={500}>
-                          {option?.name}
-                        </Typography>
-                        <Typography variant="caption" sx={{ color: '#636366' }}>
-                          {option?.email}
-                        </Typography>
-                        {option?.creator?.instagram && (
-                          <Typography
-                            variant="caption"
-                            color="primary.main"
-                            sx={{ display: 'block' }}
-                          >
-                            {option.creator.instagram}
-                          </Typography>
-                        )}
-                      </Box>
-                    </Box>
-                  )}
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      placeholder="Search by name, email, or Instagram handle"
-                      InputProps={{
-                        ...params.InputProps,
-                        startAdornment: (
-                          <Box sx={{ pl: 1, display: 'flex', alignItems: 'center' }}>
-                            <Iconify icon="eva:search-fill" width={16} sx={{ color: '#8E8E93' }} />
-                          </Box>
-                        ),
-                      }}
-                      sx={{
-                        '& .MuiOutlinedInput-root': {
-                          bgcolor: '#fff',
-                          minHeight: 48,
-                          borderRadius: 1,
-                        },
-                      }}
-                    />
-                  )}
-                />
-              )}
-
-              {selectedPlatformCreator && (
-                <Box
-                  sx={{
-                    mt: 2,
-                    p: 2,
-                    borderRadius: 2,
-                    bgcolor: (theme) => alpha(theme.palette.success.main, 0.08),
-                    border: '1px solid',
-                    borderColor: (theme) => alpha(theme.palette.success.main, 0.24),
-                  }}
-                >
-                  <Stack direction="row" spacing={2} alignItems="center">
-                    <Avatar
-                      src={selectedPlatformCreator?.photoURL}
-                      sx={{ width: 48, height: 48, borderRadius: 2 }}
-                    >
-                      {selectedPlatformCreator?.name?.[0]?.toUpperCase()}
-                    </Avatar>
-                    <Box flex={1}>
-                      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-                        {selectedPlatformCreator?.name}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {selectedPlatformCreator?.email}
-                      </Typography>
-                    </Box>
-                    <Iconify
-                      icon="eva:checkmark-circle-2-fill"
-                      width={24}
-                      sx={{ color: 'success.main' }}
-                    />
-                  </Stack>
-                </Box>
-              )}
-            </Box>
-          )}
-        </DialogContent>
-
-        <DialogActions sx={{ px: 3, pb: 3 }}>
-          {isAdmin && !showCreatorSelection && (
-            <>
-              <Button
-                onClick={() => setShowCreatorSelection(true)}
-                disabled={submitting || isDisabled}
-                sx={{
-                  bgcolor: '#FFFFFF',
-                  color: '#1340FF',
-                  border: '1.5px solid #e7e7e7',
-                  borderBottom: '3px solid #e7e7e7',
-                  borderRadius: 1.15,
-                  height: 44,
-                  px: 2.5,
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  textTransform: 'none',
-                  '&:hover': {
-                    bgcolor: 'rgba(19, 64, 255, 0.08)',
-                    border: '1.5px solid #1340FF',
-                    borderBottom: '3px solid #1340FF',
-                    color: '#1340FF',
-                  },
-                  '&.Mui-disabled': {
-                    cursor: 'not-allowed',
-                    pointerEvents: 'auto',
-                  },
-                }}
-                startIcon={
-                  <Iconify icon="mdi:account-plus-outline" width={20} sx={{ color: 'inherit' }} />
-                }
-              >
-                Link Creator
-              </Button>
-              <Button
-                onClick={handleUpdateGuestCreator}
-                disabled={submitting || isDisabled}
-                sx={{
-                  bgcolor: '#203ff5',
-                  border: '1px solid #203ff5',
-                  borderBottom: '3px solid #1933cc',
-                  height: 44,
-                  minWidth: 100,
-                  color: '#fff',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  px: 3,
-                  textTransform: 'none',
-                  '&:hover': { bgcolor: '#1933cc', opacity: 0.9 },
-                  '&.Mui-disabled': {
-                    bgcolor: '#C7C7CC',
-                    color: '#fff',
-                    border: '1px solid #C7C7CC',
-                    borderBottom: '3px solid #0000001A',
-                    cursor: 'not-allowed',
-                    pointerEvents: 'auto',
-                  },
-                }}
-              >
-                {submitting ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Update'}
-              </Button>
-            </>
-          )}
-          {isAdmin && showCreatorSelection && (
-            <>
-              <Button
-                onClick={() => {
-                  setShowCreatorSelection(false);
-                  setSelectedPlatformCreator(null);
-                }}
-                disabled={submitting}
-                sx={{
-                  bgcolor: '#FFFFFF',
-                  border: '1.5px solid #e7e7e7',
-                  borderBottom: '3px solid #e7e7e7',
-                  borderRadius: 1.15,
-                  color: '#1340FF',
-                  height: 44,
-                  px: 2.5,
-                  fontWeight: 600,
-                  fontSize: '0.85rem',
-                  textTransform: 'none',
-                  '&:hover': {
-                    bgcolor: 'rgba(19, 64, 255, 0.08)',
-                    border: '1.5px solid #1340FF',
-                    borderBottom: '3px solid #1340FF',
-                    color: '#1340FF',
-                  },
-                  '&.Mui-disabled': {
-                    cursor: 'not-allowed',
-                    pointerEvents: 'auto',
-                  },
-                }}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleLinkCreator}
-                disabled={submitting || !selectedPlatformCreator}
-                sx={{
-                  bgcolor: '#203ff5',
-                  border: '1px solid #203ff5',
-                  borderBottom: '3px solid #1933cc',
-                  height: 44,
-                  minWidth: 100,
-                  color: '#fff',
-                  fontSize: '0.875rem',
-                  fontWeight: 600,
-                  px: 3,
-                  textTransform: 'none',
-                  '&:hover': { bgcolor: '#1933cc', opacity: 0.9 },
-                  '&.Mui-disabled': {
-                    bgcolor: '#C7C7CC',
-                    color: '#fff',
-                    border: '1px solid #C7C7CC',
-                    borderBottom: '3px solid #0000001A',
-                    cursor: 'not-allowed',
-                    pointerEvents: 'auto',
-                  },
-                }}
-              >
-                {submitting ? <CircularProgress size={20} sx={{ color: '#fff' }} /> : 'Link'}
-              </Button>
-            </>
-          )}
-          {!isAdmin && (
-            <Button
-              onClick={onClose}
-              sx={{
-                bgcolor: '#FFFFFF',
-                border: '1.5px solid #e7e7e7',
-                borderBottom: '3px solid #e7e7e7',
-                borderRadius: 1.15,
-                color: '#1340FF',
-                height: 44,
-                px: 2.5,
-                fontWeight: 600,
-                fontSize: '0.85rem',
-                textTransform: 'none',
-                '&:hover': {
-                  bgcolor: 'rgba(19, 64, 255, 0.08)',
-                  border: '1.5px solid #1340FF',
-                  borderBottom: '3px solid #1340FF',
-                },
-              }}
-            >
-              Close
-            </Button>
-          )}
-        </DialogActions>
-      </Dialog>
-
-      <EngagementBreakdownDialog
-        open={breakdownOpen}
-        onClose={() => setBreakdownOpen(false)}
-        posts={pitch?.selectedPosts}
-        formulaVersion={pitch?.formulaVersion}
-        engagementRate={formValues.engagementRate}
-        followerCount={Number(formValues.followerCount) || null}
-        creatorName={formValues.name || undefined}
-        profileLinks={[
-          formValues.profileLink,
-          pitch?.user?.creator?.instagramProfileLink,
-          pitch?.user?.creator?.tiktokProfileLink,
-          pitch?.user?.creator?.threadsProfileLink,
-        ]}
-      />
-    </>
-  );
-}
-
-ViewGuestCreatorModal.propTypes = {
-  open: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  pitch: PropTypes.object,
-  isAdmin: PropTypes.bool,
-  campaign: PropTypes.object,
-  onSwapped: PropTypes.func,
-  isDisabled: PropTypes.bool,
 };
 
 export default V3PitchModal;

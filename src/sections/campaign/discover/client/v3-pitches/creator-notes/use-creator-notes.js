@@ -3,7 +3,12 @@ import { useRef, useMemo, useState, useEffect, useCallback } from 'react';
 
 import useSocketContext from 'src/socket/hooks/useSocketContext';
 
-import { creatorNoteKeys, useCreatorNoteSummaries, useMarkCreatorNotesRead } from './api';
+import {
+  NOTE_THREADS,
+  creatorNoteKeys,
+  useCreatorNoteSummaries,
+  useMarkCreatorNotesRead,
+} from './api';
 
 export default function useCreatorNotes({ campaignId, enabled }) {
   const { socket } = useSocketContext();
@@ -14,15 +19,21 @@ export default function useCreatorNotes({ campaignId, enabled }) {
     useMarkCreatorNotesRead(activeCampaignId);
 
   const [openCreatorId, setOpenCreatorId] = useState(null);
+  // The thread the drawer opens on: the one with the unread latest note, else the viewer's own.
+  const [openThread, setOpenThread] = useState(null);
   const openCreatorRef = useRef(null);
   openCreatorRef.current = openCreatorId;
 
   const openNotes = useCallback(
     (creatorId) => {
+      const summary = byCreator.get(creatorId);
+      const unreadClientNote =
+        summary?.unreadCount > 0 && summary.lastNote?.thread === NOTE_THREADS.CLIENT;
+      setOpenThread(unreadClientNote ? NOTE_THREADS.CLIENT : null);
       setOpenCreatorId(creatorId);
       markRead(creatorId);
     },
-    [markRead]
+    [markRead, byCreator]
   );
 
   const closeNotes = useCallback(() => setOpenCreatorId(null), []);
@@ -69,6 +80,7 @@ export default function useCreatorNotes({ campaignId, enabled }) {
     byCreator,
     unreadTotal,
     openCreatorId,
+    openThread,
     openNotes,
     closeNotes,
   };

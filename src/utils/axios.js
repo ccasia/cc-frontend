@@ -415,6 +415,10 @@ export const endpoints = {
         `/api/submissions/v4/submission/${submissionId}/send-to-creator`,
       sendToClient: (submissionId) =>
         `/api/submissions/v4/submission/${submissionId}/send-to-client`,
+      reviewLink: (submissionId) => `/api/submissions/v4/submission/${submissionId}/review-link`,
+      reviewLinkSettings: (campaignId) =>
+        `/api/submissions/v4/campaign/${campaignId}/review-link-settings`,
+      reviewLinks: (campaignId) => `/api/submissions/v4/campaign/${campaignId}/review-links`,
       updateCaption: (submissionId) => `/api/submissions/v4/submission/${submissionId}/caption`,
       resolveComment: (commentId) => `/api/submissions/v4/comments/${commentId}/resolve`,
       toggleCommentVisibility: (commentId) =>
@@ -553,6 +557,16 @@ export const endpoints = {
     createCampaign: '/api/client-demo/campaigns',
     listCampaigns: '/api/client-demo/campaigns',
     getCampaign: (id) => `/api/client-demo/campaigns/${id}`,
+  },
+  // Public, login-free submission review (the token is the access)
+  submissionReview: {
+    get: (token) => `/api/submission-review/${token}`,
+    unlock: (token) => `/api/submission-review/${token}/unlock`,
+    identify: (token) => `/api/submission-review/${token}/identify`,
+    verify: (token) => `/api/submission-review/${token}/verify`,
+    comments: (token) => `/api/submission-review/${token}/comments`,
+    comment: (token, commentId) => `/api/submission-review/${token}/comments/${commentId}`,
+    decision: (token) => `/api/submission-review/${token}/decision`,
   },
   approvalRequests: {
     create: '/api/approval-requests',

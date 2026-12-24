@@ -7,7 +7,9 @@ import { Box, Stack, Tooltip, IconButton, Typography, CircularProgress } from '@
 import { useResponsive } from 'src/hooks/use-responsive';
 
 import Iconify from 'src/components/iconify';
+import { AnnotationCanvas, AnnotationToolbar } from 'src/components/video-annotation';
 
+import { useViewerSource } from '../viewer-source';
 import useViewerData from '../hooks/use-viewer-data';
 import useReleaseMedia from '../hooks/use-release-media';
 import useSettledValue from '../hooks/use-settled-value';
@@ -21,6 +23,7 @@ import {
   getItemNoun,
   getShownUrl,
   getItemCount,
+  formatTimestamp,
   getVersionCount,
   getSubmissionMedia,
 } from '../utils';
@@ -30,9 +33,20 @@ import {
   setDuration,
   setIsPlaying,
   setCurrentTime,
+  undoAnnotation,
+  closeAnnotation,
   setMediaSwitching,
+  setAnnotationTool,
+  addAnnotationShape,
+  setAnnotationColor,
+  setAnnotationTextBg,
+  setAnnotationStroke,
   registerVideoElement,
+  updateAnnotationShape,
+  deleteAnnotationShape,
+  selectAnnotationShape,
   closeSubmissionViewer,
+  clearAnnotationShapes,
   useCreatorSubmissionsStore,
 } from '../../store/use-creator-submissions-store';
 
@@ -395,6 +409,101 @@ VideoLayer.propTypes = {
   sx: PropTypes.object,
 };
 
+const centredOverlaySx = {
+  position: 'absolute',
+  left: '50%',
+  transform: 'translateX(-50%)',
+  zIndex: OVERLAY_Z,
+};
+
+const centredTagSx = { ...overlayTagSx, ...centredOverlaySx, whiteSpace: 'nowrap' };
+
+const VIEWED_TAG_TOP = 48;
+
+// Shape types drawn with a line, so they have a thickness
+const LINE_TYPES = ['freehand', 'arrow', 'rect'];
+
+function FrameAnnotation({ aspect }) {
+  const annotationMode = useCreatorSubmissionsStore((s) => s.annotationMode);
+  const annotationShapes = useCreatorSubmissionsStore((s) => s.annotationShapes);
+  const canUndo = useCreatorSubmissionsStore((s) => s.annotationPast.length > 0);
+  const selectedIndex = useCreatorSubmissionsStore((s) => s.annotationSelected);
+  const annotationFrameMs = useCreatorSubmissionsStore((s) => s.annotationFrameMs);
+  const viewedAnnotation = useCreatorSubmissionsStore((s) => s.viewedAnnotation);
+  const tool = useCreatorSubmissionsStore((s) => s.annotationTool);
+  const color = useCreatorSubmissionsStore((s) => s.annotationColor);
+  const textBg = useCreatorSubmissionsStore((s) => s.annotationTextBg);
+  const stroke = useCreatorSubmissionsStore((s) => s.annotationStroke);
+
+  if (!annotationMode && !viewedAnnotation) return null;
+
+  if (!annotationMode) {
+    return (
+      <>
+        <AnnotationCanvas
+          shapes={viewedAnnotation.shapes || []}
+          aspect={aspect}
+          sx={{ zIndex: OVERLAY_Z }}
+        />
+        <Typography sx={{ ...centredTagSx, top: VIEWED_TAG_TOP }}>
+          Drawing at {formatTimestamp(viewedAnnotation.frameTimeMs / 1000)} · play to hide
+        </Typography>
+      </>
+    );
+  }
+
+  const selectedShape = annotationShapes[selectedIndex];
+  // Lines and boxes have a thickness; text doesn't
+  const showStroke =
+    ['pen', 'arrow', 'rect'].includes(tool) || LINE_TYPES.includes(selectedShape?.type);
+
+  return (
+    <>
+      <AnnotationCanvas
+        editable
+        shapes={annotationShapes}
+        aspect={aspect}
+        tool={tool}
+        color={color}
+        textBg={textBg}
+        stroke={stroke}
+        selectedIndex={selectedIndex}
+        onAddShape={addAnnotationShape}
+        onChangeShape={updateAnnotationShape}
+        onDeleteShape={deleteAnnotationShape}
+        onSelect={selectAnnotationShape}
+        sx={{ zIndex: OVERLAY_Z }}
+      />
+      <AnnotationToolbar
+        tool={tool}
+        color={color}
+        textBg={textBg}
+        showTextBg={tool === 'text' || selectedShape?.type === 'text'}
+        stroke={stroke}
+        showStroke={showStroke}
+        onStrokeChange={setAnnotationStroke}
+        canUndo={canUndo}
+        canClear={annotationShapes.length > 0}
+        onUndo={undoAnnotation}
+        onClear={clearAnnotationShapes}
+        onClose={closeAnnotation}
+        onToolChange={setAnnotationTool}
+        onColorChange={setAnnotationColor}
+        onTextBgChange={setAnnotationTextBg}
+        sx={{ ...centredOverlaySx, top: 12 }}
+      />
+      <Typography sx={{ ...centredTagSx, bottom: 12 }}>
+        Drawing at {formatTimestamp((annotationFrameMs ?? 0) / 1000)} · add a comment to attach
+        drawing
+      </Typography>
+    </>
+  );
+}
+
+FrameAnnotation.propTypes = {
+  aspect: PropTypes.number,
+};
+
 /**
  * Media stage that never flashes empty between switches: the incoming media loads invisibly
  * on top of the current (paused) one and fades in once it has a frame, while the frame eases
@@ -411,6 +520,7 @@ function ViewerMedia({ submission }) {
   const { advanceItem } = useViewerNavigation();
   const isMobile = useResponsive('down', 'md');
   const keepable = !isMobile && submission.submissionType?.type !== 'RAW_FOOTAGE';
+  const annotationMode = useCreatorSubmissionsStore((s) => s.annotationMode);
 
   // Only start loading once switching has paused, so a fast swipe through several
   // creators loads just the one you land on. Settled as a primitive "kind|url" key.
@@ -483,7 +593,7 @@ function ViewerMedia({ submission }) {
       {...{ [VIDEO_FRAME_ATTR]: '' }}
       onClick={
         (isPhotoSet && advanceItem) ||
-        (isVideo && !isMobile && !isSwitching && togglePlay) ||
+        (isVideo && !isMobile && !isSwitching && !annotationMode && togglePlay) ||
         undefined
       }
       sx={{
@@ -557,9 +667,14 @@ function ViewerMedia({ submission }) {
         </Box>
       )}
 
-      {isVideo && <VersionArrows />}
+      {isVideo && activeLayer && !isSwitching && <FrameAnnotation aspect={activeLayer.ratio} />}
+
+      {/* While drawing, the frame can't change underneath: no upload arrows or scrubber */}
+      {isVideo && !annotationMode && <VersionArrows />}
       {isItemSet && <ItemPager noun={getItemNoun(submission)} />}
-      {isVideo && !isMobile && activeLayer && <VideoControls submission={submission} />}
+      {isVideo && !isMobile && activeLayer && !annotationMode && (
+        <VideoControls submission={submission} />
+      )}
     </Box>
   );
 }
@@ -674,6 +789,8 @@ export default function ViewerMediaPane() {
   const { creators, creator, creatorIndex, submission, submissionIndex, pendingTotal } =
     useViewerData();
   const { goToSubmission, goLeft, goRight, prevCreator, nextCreator } = useViewerNavigation();
+  // Review link: one submission on its own page, so no top bar, closing or other creators
+  const { navigate } = useViewerSource().useCapabilities();
 
   usePreloadNeighbours();
   // Scopes the strip's sliding highlight (same pattern as the cards' SubmissionList)
@@ -682,10 +799,12 @@ export default function ViewerMediaPane() {
   // Covers the whole pane; off in the stacked mobile layout so the page can scroll
   const paneRef = useRef(null);
   const isStacked = useResponsive('down', 'md');
+  // Off while drawing too: switching media would throw the drawing away
+  const annotationMode = useCreatorSubmissionsStore((s) => s.annotationMode);
   useSwipeNavigation(
     paneRef,
     { onUp: prevCreator, onDown: nextCreator, onLeft: goLeft, onRight: goRight },
-    { enabled: !isStacked }
+    { enabled: !isStacked && !annotationMode }
   );
 
   return (
@@ -693,64 +812,66 @@ export default function ViewerMediaPane() {
       ref={paneRef}
       sx={{ minWidth: 0, minHeight: 0, color: 'common.white', overscrollBehavior: 'contain' }}
     >
-      {/* Top bar */}
-      <Stack
-        direction="row"
-        alignItems="center"
-        gap={1.75}
-        sx={{ height: 60, px: 2.5, flexShrink: 0 }}
-      >
-        <IconButton onClick={closeSubmissionViewer} sx={darkButtonSx}>
-          <Iconify icon="eva:close-fill" width={18} />
-        </IconButton>
-
-        <Stack sx={{ minWidth: 0 }}>
-          <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 500 }}>
-            {submission?.campaign?.name}
-          </Typography>
-          <Typography noWrap sx={{ fontSize: 12, color: '#8A8A92' }}>
-            Creator {creatorIndex + 1} of {creators.length} · {pendingTotal} need action
-          </Typography>
-        </Stack>
-
+      {/* Top bar: in-app only; the review link page has its own header with the campaign */}
+      {navigate && (
         <Stack
           direction="row"
           alignItems="center"
-          gap={1.5}
-          sx={{
-            ml: 'auto',
-            display: { xs: 'none', md: 'flex' },
-            fontFamily: 'monospace',
-            fontSize: 11,
-            color: '#6E6E76',
-          }}
+          gap={1.75}
+          sx={{ height: 60, px: 2.5, flexShrink: 0 }}
         >
-          {getShortcuts(submission).map(([keys, label]) => (
-            <Box key={label} component="span">
-              <Box
-                component="span"
-                sx={{
-                  border: '1px solid #2E2E34',
-                  borderRadius: 0.625,
-                  px: 0.75,
-                  py: 0.25,
-                  mr: 0.75,
-                  color: '#9A9AA2',
-                }}
-              >
-                {keys}
-              </Box>
-              {label}
-            </Box>
-          ))}
-        </Stack>
+          <IconButton onClick={closeSubmissionViewer} sx={darkButtonSx}>
+            <Iconify icon="eva:close-fill" width={18} />
+          </IconButton>
 
-        <CreatorNavButtons
-          direction="row"
-          sx={{ ml: 'auto', flexShrink: 0, display: { xs: 'flex', md: 'none' } }}
-        />
-        <CopyMediaLink />
-      </Stack>
+          <Stack sx={{ minWidth: 0 }}>
+            <Typography noWrap sx={{ fontSize: 13.5, fontWeight: 500 }}>
+              {submission?.campaign?.name}
+            </Typography>
+            <Typography noWrap sx={{ fontSize: 12, color: '#8A8A92' }}>
+              Creator {creatorIndex + 1} of {creators.length} · {pendingTotal} need action
+            </Typography>
+          </Stack>
+
+          <Stack
+            direction="row"
+            alignItems="center"
+            gap={1.5}
+            sx={{
+              ml: 'auto',
+              display: { xs: 'none', md: 'flex' },
+              fontFamily: 'monospace',
+              fontSize: 11,
+              color: '#6E6E76',
+            }}
+          >
+            {getShortcuts(submission).map(([keys, label]) => (
+              <Box key={label} component="span">
+                <Box
+                  component="span"
+                  sx={{
+                    border: '1px solid #2E2E34',
+                    borderRadius: 0.625,
+                    px: 0.75,
+                    py: 0.25,
+                    mr: 0.75,
+                    color: '#9A9AA2',
+                  }}
+                >
+                  {keys}
+                </Box>
+                {label}
+              </Box>
+            ))}
+          </Stack>
+
+          <CreatorNavButtons
+            direction="row"
+            sx={{ ml: 'auto', flexShrink: 0, display: { xs: 'flex', md: 'none' } }}
+          />
+          <CopyMediaLink />
+        </Stack>
+      )}
 
       {/* Media + creator navigation */}
       {/* Equal padding on both sides keeps the media centred; buttons sit inside the right padding */}
@@ -760,6 +881,8 @@ export default function ViewerMediaPane() {
           flex: 1,
           minHeight: 0,
           px: { xs: 2, md: `${STAGE_SIDE}px` },
+          // No top bar on the review link: keep the media off the page header
+          pt: navigate ? 0 : 2.5,
           overscrollBehavior: 'contain',
         }}
       >
@@ -777,15 +900,17 @@ export default function ViewerMediaPane() {
           {submission && <ViewerMedia submission={submission} />}
         </Box>
 
-        <CreatorNavButtons
-          sx={{
-            position: 'absolute',
-            right: NAV_GAP,
-            top: '50%',
-            transform: 'translateY(-50%)',
-            display: { xs: 'none', md: 'flex' },
-          }}
-        />
+        {navigate && (
+          <CreatorNavButtons
+            sx={{
+              position: 'absolute',
+              right: NAV_GAP,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              display: { xs: 'none', md: 'flex' },
+            }}
+          />
+        )}
       </Box>
 
       {/* Asset strip */}

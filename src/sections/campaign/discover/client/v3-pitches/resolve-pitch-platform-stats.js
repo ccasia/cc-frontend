@@ -4,7 +4,7 @@
  */
 
 import { isKnownPlatform } from 'src/utils/platform-metric';
-import { resolveRecordedPlatform, resolveTierPlatformForDisplay } from 'src/utils/credit-tier-platform';
+import { resolveRecordedPlatform } from 'src/utils/credit-tier-platform';
 
 import { resolveTierForFollowerCount } from '../../admin/c-agreement';
 
@@ -70,7 +70,12 @@ export function seedPitchPlatform(pitch) {
   const ig = creator?.instagramUser;
   const tt = creator?.tiktokUser;
   if (!ig && tt && platforms.includes('tiktok')) return 'tiktok';
-  if (ig && tt && (tt.follower_count || 0) > (ig.followers_count || 0) && platforms.includes('tiktok')) {
+  if (
+    ig &&
+    tt &&
+    (tt.follower_count || 0) > (ig.followers_count || 0) &&
+    platforms.includes('tiktok')
+  ) {
     return 'tiktok';
   }
   return platforms[0] || 'instagram';
@@ -109,8 +114,12 @@ export function resolvePitchPlatformStats({ pitch, creatorProfileFull, platform 
 
   const followers = firstPositive(
     platform === 'tiktok' ? connected?.follower_count : connected?.followers_count,
-    platform === 'tiktok' ? fromProfile.manualTiktokFollowerCount : fromProfile.manualInstagramFollowerCount,
-    platform === 'tiktok' ? fromPitch.manualTiktokFollowerCount : fromPitch.manualInstagramFollowerCount,
+    platform === 'tiktok'
+      ? fromProfile.manualTiktokFollowerCount
+      : fromProfile.manualInstagramFollowerCount,
+    platform === 'tiktok'
+      ? fromPitch.manualTiktokFollowerCount
+      : fromPitch.manualInstagramFollowerCount,
     scrapeApplies ? pitch?.followerCount : null,
     scrapeApplies ? fromProfile.manualFollowerCount : null,
     scrapeApplies ? fromPitch.manualFollowerCount : null
@@ -118,8 +127,12 @@ export function resolvePitchPlatformStats({ pitch, creatorProfileFull, platform 
 
   const engagementRate = firstRate(
     connected?.engagement_rate,
-    platform === 'tiktok' ? fromProfile.manualTiktokEngagementRate : fromProfile.manualInstagramEngagementRate,
-    platform === 'tiktok' ? fromPitch.manualTiktokEngagementRate : fromPitch.manualInstagramEngagementRate,
+    platform === 'tiktok'
+      ? fromProfile.manualTiktokEngagementRate
+      : fromProfile.manualInstagramEngagementRate,
+    platform === 'tiktok'
+      ? fromPitch.manualTiktokEngagementRate
+      : fromPitch.manualInstagramEngagementRate,
     scrapeApplies ? pitch?.engagementRate : null
   );
 
@@ -167,13 +180,13 @@ export function resolveRowMetrics(pitch, campaign) {
 
 /**
  * Master list row tier and the platform it is priced on: the tier approval saved for this campaign,
- * else the creator's live tier on the platform chosen at shortlisting (Instagram when none was, as
- * agreements read it). Approval saves that same live tier (resolveLiveRowTier in cc-backend, which
- * copies this follower order), so the client is billed what the row showed. `tiers` is the active
- * tier list.
+ * else the creator's live tier on the platform chosen at shortlisting, or, when none was (a
+ * creator's own pitch), the platform the row shows (seedPitchPlatform). Approval saves that same
+ * platform and live tier (seedCreatorPlatform / resolveLiveRowTier in cc-backend, which copy these
+ * rules), so the client is billed what the row showed. `tiers` is the active tier list.
  */
 export function resolveRowTier(pitch, campaign, tiers) {
-  const platform = resolveTierPlatformForDisplay(pitch, campaign);
+  const platform = resolveRecordedPlatform(pitch, campaign) ?? seedPitchPlatform(pitch);
 
   if (pitch?._creditTier) {
     return {
@@ -183,7 +196,10 @@ export function resolveRowTier(pitch, campaign, tiers) {
     };
   }
 
-  const { followers } = resolvePitchPlatformStats({ pitch: { ...pitch, selectedPlatform: platform }, platform });
+  const { followers } = resolvePitchPlatformStats({
+    pitch: { ...pitch, selectedPlatform: platform },
+    platform,
+  });
   const live = resolveTierForFollowerCount(tiers, followers);
   return live ? { platform, name: live.name, creditsPerVideo: live.creditsPerVideo } : null;
 }

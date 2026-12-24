@@ -18,13 +18,20 @@ import {
   CircularProgress,
 } from '@mui/material';
 
+import { useResponsive } from 'src/hooks/use-responsive';
+
 import axiosInstance, { endpoints } from 'src/utils/axios';
 
 import { useAuthContext } from 'src/auth/hooks';
 import { getStatusColor } from 'src/contants/statusColors';
 
 import Iconify from 'src/components/iconify';
+import { VIDEO_FRAME_ATTR } from 'src/components/video-toolbar';
+import { AnnotationCanvas } from 'src/components/video-annotation';
 import { DarkGlassTooltip } from 'src/components/tooltip/glass-tooltip';
+
+import FeedbackTimeline from './feedback-timeline';
+import ModalVideoToolbar from './modal-video-toolbar';
 
 const formatTime = (timeInSeconds) => {
   const t = Math.floor(Math.max(0, Number(timeInSeconds) || 0));
@@ -78,6 +85,11 @@ const VideoSubmissionModal = ({
   const feedbackPanelRef = useRef(null);
   const [modalCurrentTime, setModalCurrentTime] = useState(0);
   const [modalDuration, setModalDuration] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  // The admin viewer's toolbar on desktop; small screens keep the native controls
+  // (element fullscreen isn't available on iPhone Safari)
+  const useToolbar = !useResponsive('down', 'md');
 
   const [isCloseConfirmOpen, setIsCloseConfirmOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -87,6 +99,57 @@ const VideoSubmissionModal = ({
   const [captionDraft, setCaptionDraft] = useState(submission?.caption || '');
   const [captionSavedValue, setCaptionSavedValue] = useState(submission?.caption || '');
   const [captionSaving, setCaptionSaving] = useState(false);
+
+  const [viewedAnnotation, setViewedAnnotation] = useState(null);
+  const [videoAspect, setVideoAspect] = useState(null);
+
+  // Fullscreen goes on the player box, not the <video>, so a shown drawing (an overlay in
+  // the box) stays visible. The native fullscreen button is hidden where this works.
+  const videoFrameRef = useRef(null);
+  const [isFrameFullscreen, setIsFrameFullscreen] = useState(false);
+  const canFrameFullscreen = Boolean(document.fullscreenEnabled);
+
+  useEffect(() => {
+    const handleChange = () =>
+      setIsFrameFullscreen(
+        Boolean(videoFrameRef.current) && document.fullscreenElement === videoFrameRef.current
+      );
+    document.addEventListener('fullscreenchange', handleChange);
+    return () => document.removeEventListener('fullscreenchange', handleChange);
+  }, []);
+
+  const toggleFrameFullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else videoFrameRef.current?.requestFullscreen()?.catch(() => {});
+  };
+
+  const showAnnotation = (annotation) => {
+    const el = modalVideoRef.current;
+    if (!el || !Number.isInteger(annotation?.frameTimeMs)) return;
+    el.pause();
+    const seconds = annotation.frameTimeMs / 1000;
+    el.currentTime = seconds;
+    setModalCurrentTime(seconds);
+    setViewedAnnotation(annotation);
+  };
+
+  const seekModalVideo = (seconds) => {
+    const el = modalVideoRef.current;
+    if (!el) return;
+    el.currentTime = seconds;
+    setModalCurrentTime(seconds);
+  };
+
+  const toggleModalPlay = () => {
+    const el = modalVideoRef.current;
+    if (!el) return;
+    if (el.paused) el.play()?.catch(() => {});
+    else el.pause();
+  };
+
+  const toggleModalMute = () => {
+    if (modalVideoRef.current) modalVideoRef.current.muted = !modalVideoRef.current.muted;
+  };
 
   const handleModalSeek = (timeStr) => {
     const el = modalVideoRef.current;
@@ -107,6 +170,11 @@ const VideoSubmissionModal = ({
     setModalCurrentTime(0);
     setModalDuration(0);
   }, [videoPage]);
+
+  // A drawing belongs to one frame of one video
+  useEffect(() => {
+    setViewedAnnotation(null);
+  }, [open, submission?.id, videoPage]);
 
   const refreshSubmission = async () => {
     if (!submission?.id || isDemoSubmission) return;
@@ -808,6 +876,8 @@ const VideoSubmissionModal = ({
 
               {/* Video Player */}
               <Box
+                ref={videoFrameRef}
+                {...{ [VIDEO_FRAME_ATTR]: '' }}
                 sx={{
                   flex: 1,
                   bgcolor: '#000',
@@ -823,8 +893,38 @@ const VideoSubmissionModal = ({
                   minHeight: { xs: 0, sm: 200, md: 300 },
                   maxHeight: { xs: '33vh', sm: '42vh', md: 'none' },
                   position: 'relative',
+                  '&:fullscreen': { borderRadius: 0, maxHeight: 'none' },
                 }}
               >
+                {/* The toolbar has its own fullscreen button */}
+                {videoUrl && !isProcessing && canFrameFullscreen && !useToolbar && (
+                  <DarkGlassTooltip
+                    title={isFrameFullscreen ? 'Exit full screen' : 'Full screen'}
+                    placement="left"
+                  >
+                    <IconButton
+                      onClick={toggleFrameFullscreen}
+                      size="small"
+                      aria-label={isFrameFullscreen ? 'Exit full screen' : 'Full screen'}
+                      sx={{
+                        position: 'absolute',
+                        top: 8,
+                        right: 8,
+                        zIndex: 10,
+                        color: '#F4F4F4',
+                        bgcolor: '#1C1C1C',
+                        borderRadius: '8px',
+                        borderBottom: '2px solid #000',
+                        '&:hover': { bgcolor: '#2C2C2C' },
+                      }}
+                    >
+                      <Iconify
+                        icon={isFrameFullscreen ? 'mdi:fullscreen-exit' : 'mdi:fullscreen'}
+                        width={18}
+                      />
+                    </IconButton>
+                  </DarkGlassTooltip>
+                )}
                 {videoUrl && !isProcessing && isAdmin && (
                   <DarkGlassTooltip title={copied ? 'Copied!' : 'Copy Link'} placement="right">
                     <IconButton
@@ -890,19 +990,46 @@ const VideoSubmissionModal = ({
                         key={currentVideo?.id}
                         ref={modalVideoRef}
                         src={videoUrl}
-                        controls
-                        controlsList={isCreator ? 'nodownload' : undefined}
+                        controls={!useToolbar}
+                        controlsList={
+                          [isCreator && 'nodownload', canFrameFullscreen && 'nofullscreen']
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                        }
                         preload="metadata"
                         playsInline
+                        onClick={useToolbar ? toggleModalPlay : undefined}
                         onTimeUpdate={(e) => setModalCurrentTime(e.target.currentTime)}
+                        onVolumeChange={(e) => setMuted(e.target.muted)}
+                        onPause={() => setIsPlaying(false)}
+                        // Playing, or seeking off the drawn frame, hides the drawing
+                        onPlay={() => {
+                          setIsPlaying(true);
+                          setViewedAnnotation(null);
+                        }}
+                        onSeeked={(e) => {
+                          if (
+                            viewedAnnotation &&
+                            Math.abs(e.target.currentTime * 1000 - viewedAnnotation.frameTimeMs) >
+                              300
+                          ) {
+                            setViewedAnnotation(null);
+                          }
+                        }}
                         onLoadedMetadata={(e) => {
+                          // A new video element starts paused and unmuted
+                          setIsPlaying(!e.target.paused);
+                          setMuted(e.target.muted);
                           if (Number.isFinite(e.target.duration))
                             setModalDuration(e.target.duration);
+                          if (e.target.videoHeight)
+                            setVideoAspect(e.target.videoWidth / e.target.videoHeight);
                         }}
                         style={{
                           width: '100%',
                           height: '100%',
                           objectFit: 'contain',
+                          cursor: useToolbar ? 'pointer' : undefined,
                         }}
                       >
                         <track kind="captions" />
@@ -929,7 +1056,72 @@ const VideoSubmissionModal = ({
                     </Typography>
                   );
                 })()}
+
+                {viewedAnnotation && videoUrl && !isProcessing && (
+                  <>
+                    <AnnotationCanvas
+                      shapes={viewedAnnotation.shapes || []}
+                      aspect={videoAspect ?? viewedAnnotation.canvas?.aspect ?? undefined}
+                      sx={{ zIndex: 5 }}
+                    />
+                    <Typography
+                      sx={{
+                        position: 'absolute',
+                        top: 8,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 10,
+                        px: 1,
+                        py: 0.375,
+                        borderRadius: 0.75,
+                        fontSize: 11.5,
+                        fontWeight: 500,
+                        whiteSpace: 'nowrap',
+                        color: 'common.white',
+                        bgcolor: 'rgba(17, 17, 19, 0.6)',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <Iconify
+                        icon="solar:pen-bold"
+                        width={12}
+                        sx={{ mr: 0.5, verticalAlign: '-1px' }}
+                      />
+                      Drawing at {formatTime(viewedAnnotation.frameTimeMs / 1000)} · play to hide
+                    </Typography>
+                  </>
+                )}
+
+                {videoUrl && !isProcessing && useToolbar && (
+                  <ModalVideoToolbar
+                    submissionId={effectiveSubmission.id}
+                    videoId={currentVideo?.id}
+                    isPlaying={isPlaying}
+                    currentTime={modalCurrentTime}
+                    duration={modalDuration}
+                    muted={muted}
+                    onTogglePlay={toggleModalPlay}
+                    onSeek={seekModalVideo}
+                    onToggleMute={toggleModalMute}
+                    onFullscreen={canFrameFullscreen ? toggleFrameFullscreen : undefined}
+                    onShowAnnotation={showAnnotation}
+                  />
+                )}
               </Box>
+
+              {/* Small screens use native controls, so the dots get a track of their own */}
+              {videoUrl && !isProcessing && !useToolbar && (
+                <Box sx={{ display: isCaptionOpen ? 'none' : 'block', mt: -0.5 }}>
+                  <FeedbackTimeline
+                    submissionId={effectiveSubmission.id}
+                    videoId={currentVideo?.id}
+                    duration={modalDuration}
+                    currentTime={modalCurrentTime}
+                    onSeek={seekModalVideo}
+                    onShowAnnotation={showAnnotation}
+                  />
+                </Box>
+              )}
             </Box>
 
             {/* Right Side - Flexible Content (Client/Creator/Admin specific) */}
@@ -966,6 +1158,9 @@ const VideoSubmissionModal = ({
                   },
                   onPause: () => modalVideoRef.current?.pause(),
                   onPlay: () => modalVideoRef.current?.play(),
+                  showAnnotation,
+                  // For hover previews of drawings (the frame they were drawn on)
+                  currentVideoUrl: videoUrl,
                 });
               }
               if (React.isValidElement(rightSideContent)) {

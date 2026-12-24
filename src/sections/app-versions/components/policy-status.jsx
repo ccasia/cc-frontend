@@ -10,9 +10,8 @@ import Iconify from 'src/components/iconify';
 import CtaButton from 'src/components/cta-button';
 
 import InfoTooltip, { TooltipContent } from './info-tooltip';
-
-import { ICONS, TONES, COLORS, capitalize, PLATFORM_META, getPolicyStatus } from '../utils';
 import { useUpdateAppVersionPolicy } from '../hooks/use-app-version-policies';
+import { ICONS, TONES, COLORS, capitalize, PLATFORM_META, getPolicyStatus } from '../utils';
 
 // Who changed the policy last and when, e.g. "Saved 2 hours ago" by Afiq
 const describeLastSave = (policy, store) => {
