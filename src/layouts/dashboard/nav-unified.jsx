@@ -5,11 +5,12 @@ import PropTypes from 'prop-types';
 import Box from '@mui/material/Box';
 import Stack from '@mui/material/Stack';
 import Drawer from '@mui/material/Drawer';
-import { IconButton } from '@mui/material';
 import Typography from '@mui/material/Typography';
+import { useTheme, IconButton } from '@mui/material';
 
 import { useResponsive } from 'src/hooks/use-responsive';
 
+import { paper } from 'src/theme/css';
 import { useAuthContext } from 'src/auth/hooks';
 
 import Scrollbar from 'src/components/scrollbar';
@@ -26,6 +27,7 @@ export default function NavUnified({ openNav, onCloseNav }) {
   const settings = useSettingsContext();
   const lgUp = useResponsive('up', 'lg');
   const navData = useNavData();
+  const theme = useTheme();
 
   const [open, setOpen] = useState(false);
 
@@ -37,8 +39,8 @@ export default function NavUnified({ openNav, onCloseNav }) {
       sx={{
         position: 'relative',
         borderRadius: 1,
-        width: 40,
-        height: 40,
+        width: 36,
+        height: 36,
       }}
     >
       <Box
@@ -59,6 +61,16 @@ export default function NavUnified({ openNav, onCloseNav }) {
           display: 'flex',
           flexDirection: 'column',
         },
+        '& .simplebar-content-wrapper': {
+          overscrollBehavior: 'none',
+        },
+        '& .simplebar-scrollbar::before': {
+          width: 4,
+          borderRadius: 2,
+        },
+        '& .simplebar-track.simplebar-vertical': {
+          width: 6,
+        },
         ...(isMini && {
           '& .simplebar-scrollbar': {
             display: 'none !important',
@@ -72,20 +84,20 @@ export default function NavUnified({ openNav, onCloseNav }) {
       <Stack
         sx={{
           p: 2,
-          width: NAV.W_VERTICAL,
+          width: NAV.W_VERTICAL - 10,
         }}
         direction="row"
         alignItems="center"
         spacing={1.5}
-        mb={2}
+        mb={1}
       >
         {logo}
         {!isMini && (
           <Stack flexGrow={1}>
-            <Typography fontSize="14px" fontWeight={800}>
+            <Typography fontSize="13px" fontWeight={700} letterSpacing="0.04em">
               CULT CREATIVE
             </Typography>
-            <Typography fontSize="12px" color="#636366" fontWeight={500}>
+            <Typography fontSize="11px" color="#8E8E93" fontWeight={500}>
               {user?.role
                 ?.split('_')
                 .map((word) => `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`)
@@ -124,10 +136,21 @@ export default function NavUnified({ openNav, onCloseNav }) {
     <Scrollbar
       sx={{
         height: 1,
+        overscrollBehavior: 'none',
         '& .simplebar-content': {
           height: 1,
           display: 'flex',
           flexDirection: 'column',
+        },
+        '& .simplebar-content-wrapper': {
+          overscrollBehavior: 'none',
+        },
+        '& .simplebar-scrollbar::before': {
+          width: 4,
+          borderRadius: 2,
+        },
+        '& .simplebar-track.simplebar-vertical': {
+          width: 6,
         },
       }}
     >
@@ -141,10 +164,10 @@ export default function NavUnified({ openNav, onCloseNav }) {
       >
         {logo}
         <Stack flexGrow={1}>
-          <Typography fontSize="14px" fontWeight={800}>
+          <Typography fontSize="13px" fontWeight={700} letterSpacing="0.04em">
             CULT CREATIVE
           </Typography>
-          <Typography fontSize="12px" color="#636366" fontWeight={500}>
+          <Typography fontSize="11px" color="#8E8E93" fontWeight={500}>
             {`${user?.role.slice(0, 1).toUpperCase()}${user?.role.slice(1)}`}
           </Typography>
         </Stack>
@@ -205,7 +228,7 @@ export default function NavUnified({ openNav, onCloseNav }) {
     <Box
       sx={{
         flexShrink: { lg: 0 },
-        width: { lg: NAV.W_MINI },
+        width: { lg: NAV.W_MINI + 12 },
       }}
     >
       <MotionBox
@@ -220,18 +243,22 @@ export default function NavUnified({ openNav, onCloseNav }) {
           ease: 'easeInOut',
         }}
         sx={{
-          top: 0,
-          left: 0,
-          height: 1,
+          top: 12,
+          left: 12,
+          height: 'calc(100% - 24px)',
           display: 'flex',
           position: 'fixed',
-          overflow: 'auto',
+          overflow: 'hidden',
           flexDirection: 'column',
-          bgcolor: 'background.default',
-          zIndex: (theme) => theme.zIndex.appBar + 2,
+          bgcolor: '#F7F7F5',
+          borderRadius: '16px',
+          border: '1px solid #E8E8E6',
+          zIndex: theme.zIndex.appBar + 2,
+          boxShadow: '0 1px 3px rgba(0,0,0,0.04), 0 4px 12px rgba(0,0,0,0.03)',
           ...(!isMini && {
-            boxShadow: (theme) => theme.customShadows.z8,
+            boxShadow: '0 4px 24px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.04)',
           }),
+          ...paper({ theme }),
         }}
       >
         {renderContent}
@@ -244,3 +271,5 @@ NavUnified.propTypes = {
   openNav: PropTypes.bool,
   onCloseNav: PropTypes.func,
 };
+
+

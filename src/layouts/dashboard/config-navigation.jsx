@@ -1,23 +1,45 @@
 /* eslint-disable */
-// import useSound from 'use-sound';
 import { enqueueSnackbar } from 'notistack';
 import { useMemo, useState, useEffect } from 'react';
+
+import {
+  Gem,
+  Map,
+  Users,
+  Boxes,
+  FileText,
+  BarChart3,
+  Megaphone,
+  MapPinned,
+  Sparkles,
+  UserSearch,
+  SearchCode,
+  UserCog,
+  ShieldCheck,
+  Layers,
+  Receipt,
+  Notebook,
+  MessageSquareText,
+  Star,
+  Smartphone,
+  ScanText,
+  BrainCircuit,
+  HelpCircle,
+  Settings,
+  LayoutGrid,
+  CircleDot,
+} from 'lucide-react';
 
 import { paths } from 'src/routes/paths';
 
 import { useAuthContext } from 'src/auth/hooks';
-// import { useTotalUnreadCount } from 'src/api/chat';
 import useSocketContext from 'src/socket/hooks/useSocketContext';
 import { useUnreadMessageCount } from 'src/context/UnreadMessageCountContext';
 
 import Iconify from 'src/components/iconify';
 import SvgColor from 'src/components/svg-color';
 
-// import sound from '../../../public/sounds/noti.mp3';
-
 // ----------------------------------------------------------------------
-
-// add finance user here as well
 
 const icon = (name) => (
   <SvgColor
@@ -25,14 +47,8 @@ const icon = (name) => (
     sx={{
       width: name === 'ic_overview' ? 20 : 24,
       height: name === 'ic_overview' ? 20 : 24,
-      // position: name === 'ic_overview' ? 'relative' : 'static',
-      // top: name === 'ic_overview' ? '2px' : 0,
     }}
   />
-  // OR
-  // <Iconify icon="fluent:mail-24-filled" />
-  // https://icon-sets.iconify.design/solar/
-  // https://www.streamlinehq.com/icons
 );
 
 const ICONS = {
@@ -73,6 +89,8 @@ const ICONS = {
   roles: icon('ic_roles'),
 };
 
+const lucide = (Icon) => <Icon size={22} strokeWidth={1.75} />;
+
 // ----------------------------------------------------------------------
 
 export function useNavData() {
@@ -100,12 +118,14 @@ export function useNavData() {
 
   const adminNavigations = useMemo(
     () => [
+      // ── WORKSPACE ──
       {
+        subheader: 'Workspace',
         items: [
           {
             title: 'Overview',
             path: paths.dashboard.root,
-            icon: <Iconify icon="icon-park-outline:grid-four" width={25} />,
+            icon: lucide(LayoutGrid),
             roles: ['superadmin', 'CSM', 'Growth', 'BD', 'CSL', 'sales_and_marketing'],
           },
           {
@@ -114,37 +134,42 @@ export function useNavData() {
             icon: ICONS.mycampaigns,
             roles: ['client'],
           },
-        ],
-      },
-      {
-        items: [
           {
             roles: ['superadmin', 'CSL', 'sales_and_marketing'],
             title: 'Analytics',
             path: paths.dashboard.analytics,
-            icon: <Iconify icon="icon-park-outline:chart-histogram" width={25} />,
+            icon: lucide(BarChart3),
           },
-        ],
-      },
-      {
-        items: [
           {
             roles: ['superadmin', 'CSM', 'Growth', 'BD', 'CSL', 'sales_and_marketing'],
             title: 'Campaigns',
             path: paths.dashboard.campaign.view,
-            icon: ICONS.mycampaigns,
+            icon: lucide(Megaphone),
           },
           {
-            roles: ['superadmin', 'CSM'],
-            title: 'Admin',
-            path: paths.dashboard.admins,
-            icon: ICONS.admin,
+            roles: ['superadmin', 'BD', 'god', 'sales_and_marketing', 'CSL', 'CSM'],
+            title: 'Draft Briefs',
+            path: paths.dashboard.campaign.briefs,
+            icon: lucide(Notebook),
+          },
+        ],
+      },
+
+      // ── PEOPLE ──
+      {
+        subheader: 'People',
+        items: [
+          {
+            roles: ['superadmin', 'CSM', 'god', 'CSL', 'sales_and_marketing'],
+            title: 'Clients',
+            path: paths.dashboard.company.discover,
+            icon: lucide(Gem),
           },
           {
             roles: ['superadmin', 'CSM', 'sales_and_marketing', 'CSL'],
-            title: 'Creator',
+            title: 'Creators',
             path: paths.dashboard.creator.list,
-            icon: ICONS.creator,
+            icon: lucide(Users),
             children: [
               {
                 title: 'List',
@@ -157,117 +182,116 @@ export function useNavData() {
             ],
           },
           {
-            roles: ['superadmin', 'CSM', 'god', 'CSL', 'sales_and_marketing'],
-            title: 'Clients',
-            path: paths.dashboard.company.discover,
-            icon: ICONS.clients,
+            roles: ['superadmin', 'CSM'],
+            title: 'Admin',
+            path: paths.dashboard.admins,
+            icon: lucide(UserCog),
           },
+        ],
+      },
+
+      // ── TOOLS ──
+      {
+        subheader: 'Tools',
+        items: [
           {
             roles: ['superadmin', 'CSM', 'god', 'sales_and_marketing', 'CSL'],
-            title: 'Creator Discovery Tool',
+            title: 'Discovery',
             path: paths.dashboard.discoveryTool.root,
-            icon: <Iconify icon="material-symbols:feature-search-outline" width={25} />,
+            icon: lucide(UserSearch),
           },
           {
             roles: ['superadmin', 'CSM', 'god', 'sales_and_marketing', 'CSL'],
-            title: 'Sourcing Tool',
+            title: 'Sourcing',
             path: paths.dashboard.sourcingTool.root,
-            icon: <Iconify icon="material-symbols:person-search-outline" width={25} />,
+            icon: lucide(SearchCode),
           },
-          // {
-          //   title: 'My Tasks',
-          //   path: paths.dashboard.kanban,
-          //   icon: ICONS.mytasks,
-          //   roles: ['superadmin', 'CSM', 'Growth', 'BD'], // Exclude Client role
-          // },
           {
             roles: ['superadmin', 'client'],
-            title: 'Content Performance Report',
+            title: 'Reports',
             path: paths.dashboard.report.root,
-            icon: ICONS.report,
+            icon: lucide(FileText),
+          },
+        ],
+      },
+
+      // ── PLATFORM ──
+      {
+        subheader: 'Platform',
+        items: [
+          {
+            roles: ['superadmin', 'god'],
+            title: 'Packages',
+            path: paths.dashboard.packages.root,
+            icon: lucide(Boxes),
+          },
+          {
+            roles: ['superadmin', 'god', 'sales_and_marketing'],
+            title: 'Credit Tiers',
+            path: paths.dashboard.creditTier.root,
+            icon: lucide(Layers),
           },
           {
             roles: ['superadmin', 'god'],
             title: 'Roles',
             path: paths.dashboard.roles.root,
-            icon: ICONS.roles,
+            icon: lucide(ShieldCheck),
           },
           {
             roles: ['superadmin', 'god'],
-            title: 'Packages',
-            path: paths.dashboard.packages.root,
-            icon: <Iconify icon="carbon:package" width={25} />,
+            title: 'Invoices',
+            path: paths.dashboard.finance.invoice,
+            icon: lucide(Receipt),
           },
-          {
-            roles: ['superadmin', 'god', 'sales_and_marketing'],
-            title: 'Credit Tier',
-            path: paths.dashboard.creditTier.root,
-            icon: <Iconify icon="mdi:account-star-outline" width={25} />,
-          },
+        ],
+      },
+
+      // ── SYSTEM (collapsed by default) ──
+      {
+        subheader: 'System',
+        defaultCollapsed: true,
+        items: [
           {
             roles: ['superadmin', 'god', 'sales_and_marketing'],
             title: 'Videos of the Month',
             path: paths.dashboard.videoOfTheMonth.root,
-            icon: <Iconify icon="mdi:star-outline" width={25} />,
+            icon: lucide(Star),
           },
           {
             roles: ['superadmin'],
             title: 'Find Cipta',
             path: paths.dashboard.treasureHunts.root,
-            icon: <Iconify icon="mdi:map-marker-radius-outline" width={25} />,
+            icon: lucide(MapPinned),
           },
           {
             roles: ['superadmin', 'god'],
             title: 'Feedback',
             path: paths.dashboard.feedback.root,
-            icon: <Iconify icon="material-symbols:rate-review-outline" width={25} />,
+            icon: lucide(MessageSquareText),
           },
           {
             roles: ['superadmin'],
             title: 'Release Notes',
             path: paths.dashboard.releaseNotes.root,
-            icon: <Iconify icon="material-symbols:build-outline-rounded" width={25} />,
+            icon: lucide(Sparkles),
           },
           {
             roles: ['superadmin'],
             title: 'App Versions',
             path: paths.dashboard.appVersions.root,
-            icon: <Iconify icon="material-symbols:phone-iphone-outline" width={25} />,
+            icon: lucide(Smartphone),
           },
           {
             roles: ['superadmin', 'god'],
-            title: 'AI Report Configurations',
+            title: 'AI Reports',
             path: paths.dashboard.reportAi.root,
-            icon: <Iconify icon="mingcute:ai-line" width={25} />,
+            icon: lucide(BrainCircuit),
           },
           {
             roles: ['superadmin', 'god'],
-            title: 'Insight OCR Test',
+            title: 'OCR Testing',
             path: paths.dashboard.insightOcr.root,
-            icon: <Iconify icon="mdi:text-recognition" width={25} />,
-          },
-          // {
-          //   roles: ['superadmin', 'god'],
-          //   title: 'Whatsapp Business Account',
-          //   path: paths.dashboard.whatsapp.root,
-          //   icon: <Iconify icon="ic:baseline-whatsapp" width={25} />,
-          // },
-        ],
-      },
-
-      {
-        items: [
-          {
-            roles: ['superadmin', 'god'],
-            title: 'Invoices',
-            path: paths.dashboard.finance.invoice,
-            icon: <Iconify icon="iconamoon:invoice" width={25} />,
-          },
-          {
-            roles: ['superadmin', 'BD', 'god', 'sales_and_marketing', 'CSL', 'CSM'],
-            title: 'Draft Brief',
-            path: paths.dashboard.campaign.briefs,
-            icon: <Iconify icon="line-md:briefcase" width={25} />,
+            icon: lucide(ScanText),
           },
         ],
       },
@@ -286,7 +310,7 @@ export function useNavData() {
               </span>
             ),
             path: paths.dashboard.overview.root,
-            icon: <Iconify icon="hugeicons:dashboard-square-01" width={25} />,
+            icon: lucide(LayoutGrid),
           },
         ],
       },
@@ -308,7 +332,7 @@ export function useNavData() {
               </span>
             ),
             path: paths.dashboard.campaign.creator.manage,
-            icon: ICONS.mycampaigns,
+            icon: lucide(Megaphone),
           },
           {
             title: (
@@ -335,10 +359,8 @@ export function useNavData() {
               </span>
             ),
             path: paths.dashboard.creator.invoiceCreator,
-            icon: ICONS.invoice,
+            icon: lucide(Receipt),
           },
-
-          ,
         ],
       },
     ],
@@ -352,7 +374,7 @@ export function useNavData() {
           {
             title: 'Overview',
             path: paths.dashboard.finance.root,
-            icon: <Iconify icon="icon-park-outline:grid-four" width={25} />,
+            icon: lucide(LayoutGrid),
           },
         ],
       },
@@ -361,17 +383,17 @@ export function useNavData() {
           {
             title: 'Campaign',
             path: paths.dashboard.campaign.view,
-            icon: <Iconify icon="iconamoon:discover" width={25} />,
+            icon: lucide(Megaphone),
           },
           {
             title: 'Clients',
             path: paths.dashboard.company.discover,
-            icon: ICONS.clients,
+            icon: lucide(Gem),
           },
           {
             title: 'Invoices',
             path: paths.dashboard.finance.invoice,
-            icon: <Iconify icon="iconamoon:invoice" width={25} />,
+            icon: lucide(Receipt),
           },
         ],
       },
@@ -389,12 +411,12 @@ export function useNavData() {
           {
             title: 'Client Discovery Tool',
             path: paths.dashboard.discoveryTool.root,
-            icon: <Iconify icon="material-symbols:feature-search-outline" width={25} />,
+            icon: lucide(UserSearch),
           },
           {
             title: 'Campaigns',
             path: paths.dashboard.demoCampaigns.root,
-            icon: ICONS.mycampaigns,
+            icon: lucide(Megaphone),
           },
         ],
       },
@@ -480,7 +502,7 @@ export function useNavData() {
             <span style={{ fontSize: '15px', fontWeight: 500, letterSpacing: '0px' }}>FAQ</span>
           ),
           path: paths.dashboard.faq,
-          icon: <Iconify icon="material-symbols:help-outline" width={25} />,
+          icon: lucide(HelpCircle),
         },
         {
           title: (
@@ -491,7 +513,7 @@ export function useNavData() {
           path: paths.dashboard.user.profile,
           icon: needsPhoneNumber ? (
             <span style={{ position: 'relative', display: 'inline-flex' }}>
-              <Iconify icon="solar:settings-outline" width={25} />
+              {lucide(Settings)}
               <span
                 style={{
                   top: -1,
@@ -506,7 +528,7 @@ export function useNavData() {
               />
             </span>
           ) : (
-            <Iconify icon="solar:settings-outline" width={25} />
+            lucide(Settings)
           ),
         },
       ],

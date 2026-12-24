@@ -222,14 +222,13 @@ const StyledNavItem = styled(ListItemButton, {
 
   const baseStyles = {
     item: {
-      // marginBottom: 4,
-      borderRadius: 6,
+      borderRadius: 8,
       color: theme.palette.text.secondary,
       padding: theme.spacing(0.5, 1, 0.5, 1.5),
     },
     icon: {
-      width: 24,
-      height: 24,
+      width: 20,
+      height: 20,
       flexShrink: 0,
       marginRight: theme.spacing(1),
       ...(active && {
@@ -239,9 +238,10 @@ const StyledNavItem = styled(ListItemButton, {
     },
     label: {
       ...noWrapStyles,
-      ...theme.typography.body2,
+      fontSize: '13.5px',
+      lineHeight: '20px',
       textTransform: 'capitalize',
-      fontWeight: theme.typography[active ? 'fontWeightSemiBold' : 'fontWeightMedium'],
+      fontWeight: active ? 600 : 500,
     },
     caption: {
       ...noWrapStyles,
@@ -266,7 +266,7 @@ const StyledNavItem = styled(ListItemButton, {
     ...(!subItem && {
       ...baseStyles.item,
       position: 'relative',
-      minHeight: 46,
+      minHeight: 40,
       '& .icon': {
         ...baseStyles.icon,
       },

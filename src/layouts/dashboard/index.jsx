@@ -370,6 +370,7 @@ export default function DashboardLayout({ children }) {
         display: 'flex',
         flexDirection: { xs: 'column', lg: 'row' },
         pr: lgUp && 2,
+        bgcolor: '#F7F7F5',
       }}
     >
       {renderNav}

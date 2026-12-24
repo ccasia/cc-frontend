@@ -20,6 +20,7 @@ function NavSectionVertical({ data, slotProps, ...other }) {
           items={group.items}
           slotProps={slotProps}
           whoCanSee={group?.roles}
+          defaultCollapsed={group?.defaultCollapsed}
         />
       ))}
     </Stack>
@@ -35,8 +36,8 @@ export default memo(NavSectionVertical);
 
 // ----------------------------------------------------------------------
 
-function Group({ subheader, items, slotProps, whoCanSee }) {
-  const [open, setOpen] = useState(true);
+function Group({ subheader, items, slotProps, whoCanSee, defaultCollapsed }) {
+  const [open, setOpen] = useState(!defaultCollapsed);
   const { user } = useAuthContext();
 
   const handleToggle = useCallback(() => {
@@ -126,4 +127,5 @@ Group.propTypes = {
   subheader: PropTypes.string,
   slotProps: PropTypes.object,
   whoCanSee: PropTypes.array,
+  defaultCollapsed: PropTypes.bool,
 };
