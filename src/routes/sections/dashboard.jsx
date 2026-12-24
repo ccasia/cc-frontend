@@ -106,6 +106,9 @@ const Report = lazy(() => import('src/pages/dashboard/report/report'));
 // Creator Discovery Tool
 const DiscoveryTool = lazy(() => import('src/pages/dashboard/discovery-tool/discovery-tool'));
 
+// Sourcing Tool (Meta Creator Marketplace)
+const SourcingTool = lazy(() => import('src/pages/dashboard/sourcing-tool/sourcing-tool'));
+
 // Client Demo Campaigns
 const DemoCampaigns = lazy(() => import('src/pages/dashboard/demo-campaigns/demo-campaigns'));
 const DemoCampaignDetails = lazy(
@@ -286,6 +289,19 @@ export const dashboardRoutes = [
             element: (
               <RoleBasedGuard roles={['superadmin', 'god', 'client_demo', 'admin']} hasContent>
                 <DiscoveryTool />
+              </RoleBasedGuard>
+            ),
+            index: true,
+          },
+        ],
+      },
+      {
+        path: 'sourcing-tool',
+        children: [
+          {
+            element: (
+              <RoleBasedGuard roles={['superadmin', 'god', 'admin']} hasContent>
+                <SourcingTool />
               </RoleBasedGuard>
             ),
             index: true,
